@@ -256,6 +256,12 @@ needles all year. The season also sets the falling leaves (autumn sheds steadily
 [scene interactions](scene-details.md)), the fireflies, insects and birds
 ([wildlife](scene-details.md#seasonal-wildlife)) and the sound ([living landscape](living-landscape.md)).
 
+The draws that turn and strip each card (`seasonal-vegetation.ts`) are hashed in the vertex stage.
+The hash magnifies its input about 40 000 times, and some GPUs return an interpolated constant with
+a rounding error that changes with the pixel and the frame: hashed per fragment, winter cards broke
+into specks and crowns flickered there, while other GPUs showed nothing. Hash per-card attributes
+in the vertex stage, never from a varying.
+
 ## Roots and weathering
 
 Wood rings have a shallow elliptical/lobed profile and gradual swellings, strongest on

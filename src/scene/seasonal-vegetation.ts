@@ -10,7 +10,9 @@ import {
   step,
   uniform,
   uv,
+  varying,
   vec3,
+  vec4,
 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
@@ -51,11 +53,22 @@ const WINTER_LEAVES = vec3(0.08, 0.068, 0.058)
  * placement), so each tree turns its own colour and at its own pace, deterministically per seed.
  */
 export function seasonalFoliage(tint: SeasonTint, base: Node<'vec3'>, coverage: Node<'float'>) {
+  // Drawn in the vertex stage, where a card's vertices hold the exact same phase and frequency.
+  // The hash magnifies its input some 40 000 times: fed the interpolated values, it turned their
+  // rounding, new in every pixel and frame, into another draw, and winter crowns flickered.
   const wind = attribute<'vec4'>('wind')
-  const tree = hash(wind.w.mul(97.31).add(1.7))
-  const lag = hash(wind.w.mul(41.17).add(5.3))
-  const card = hash(wind.y.mul(12.9898).add(wind.w.mul(78.233)))
-  const shed = hash(wind.y.mul(39.346).add(wind.w.mul(11.135)))
+  const draws = varying(
+    vec4(
+      hash(wind.w.mul(97.31).add(1.7)),
+      hash(wind.w.mul(41.17).add(5.3)),
+      hash(wind.y.mul(12.9898).add(wind.w.mul(78.233))),
+      hash(wind.y.mul(39.346).add(wind.w.mul(11.135))),
+    ),
+  )
+  const tree = draws.x,
+    lag = draws.y,
+    card = draws.z,
+    shed = draws.w
   const atlas = uv()
   const column = floor(atlas.x.mul(4)),
     row = floor(atlas.y.mul(3))
