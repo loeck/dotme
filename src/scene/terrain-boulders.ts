@@ -1,3 +1,4 @@
+import { sortFrontToBack } from './draw-order'
 import { WATER_LEVEL } from './lake-bed'
 import { clamp, mix } from './math'
 import { sampleHeight, sampleNormal, sampleRock } from './terrain-field'
@@ -594,5 +595,6 @@ export function prepareBoulders(
     }
     for (const index of shape.indices) indices[indexAt++] = first + index
   })
+  sortFrontToBack(indices, positions, 24)
   return { positions, normals, surface, indices, starts, count: boulders.length }
 }

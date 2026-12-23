@@ -58,9 +58,13 @@ export type LookPreset = Readonly<{
   rain: Readonly<Pick<SceneLook, 'saturation' | 'haze' | 'mist'>>
   /** Night keeps a deeper vignette and a cooler, slightly denser mist (tint is a target).
    * Its glow and threshold are targets too: dark-adapted eyes see haloes round every lamp.
-   * Exposure is a multiplier, as a night photograph is exposed longer than a day one. */
+   * Exposure and saturation are multipliers: a night photograph is exposed longer than a day
+   * one, and moonlight leaves the eye little colour. */
   night: Readonly<
-    Pick<SceneLook, 'exposure' | 'vignette' | 'tint' | 'mist' | 'glow' | 'glowThreshold'>
+    Pick<
+      SceneLook,
+      'exposure' | 'saturation' | 'vignette' | 'tint' | 'mist' | 'glow' | 'glowThreshold'
+    >
   >
   /** Morning mist on cloudy dawns, weighted by `mistFactor`. */
   dawnMist: number
@@ -98,12 +102,13 @@ export const LAST_SIGNAL_LOOK: LookPreset = {
   },
   rain: { saturation: 0.9, haze: 1.7, mist: 1.6 },
   night: {
-    exposure: 1.4,
-    vignette: 0.36,
+    exposure: 1.5,
+    saturation: 0.84,
+    vignette: 0.3,
     tint: [0.96, 1, 1.06],
     mist: 1.3,
-    glow: 0.9,
-    glowThreshold: 0.3,
+    glow: 0.62,
+    glowThreshold: 0.36,
   },
   dawnMist: 2.2,
 }
@@ -137,7 +142,11 @@ export function sampleLook(inputs: LookInputs, look = LAST_SIGNAL_LOOK): SceneLo
   return {
     exposure: base.exposure * lift(goldenHour.exposure, golden) * lift(night.exposure, dark),
     contrast: base.contrast * lift(goldenHour.contrast, golden),
-    saturation: base.saturation * lift(goldenHour.saturation, golden) * lift(rain.saturation, wet),
+    saturation:
+      base.saturation *
+      lift(goldenHour.saturation, golden) *
+      lift(rain.saturation, wet) *
+      lift(night.saturation, dark),
     tint: [channel(0), channel(1), channel(2)],
     vignette: mix(base.vignette, night.vignette, dark),
     grain: base.grain,

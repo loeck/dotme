@@ -1059,7 +1059,7 @@ export class LandscapeEngine {
     if (host) {
       const enabled = String(light.localLightStrength > 0)
       if (host.dataset.localLights !== enabled) host.dataset.localLights = enabled
-      // DOM fallback; the GPU glyph mask adapts independently at every pixel.
+      // DOM fallback; the GPU glyph mask picks its own ink from the backdrop.
       host.dataset.sceneTone ??= light.ambientLuminance > 0.16 ? 'light' : 'dark'
     }
 

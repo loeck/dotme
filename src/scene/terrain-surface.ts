@@ -1,3 +1,4 @@
+import { sortFrontToBack } from './draw-order'
 import { prepareGeometryBounds } from './geometry-bounds'
 import type { PreparedBounds } from './geometry-bounds'
 import { WATER_LEVEL } from './lake-bed'
@@ -249,7 +250,7 @@ export function prepareTerrainSurface(
     positions,
     normals,
     surface,
-    indices: indexArray,
+    indices: sortFrontToBack(indexArray, positions, 6),
     bounds: prepareGeometryBounds(positions),
     triangles: indices.length / 3,
   }

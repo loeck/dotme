@@ -1,6 +1,6 @@
 import { WATER_LEVEL, lakeIndex, sampleShore } from './lake-bed'
 import type { LakeBed } from './lake-bed'
-import { sampleWaterContact } from './water-surface'
+import { sampleContactHeight, sampleWaterContact } from './water-surface'
 import type { WindState } from './wind'
 
 type Disturbance = { x: number; z: number; radius: number; velocity: number; born: number }
@@ -66,6 +66,16 @@ export class WaterContact {
       speed += contribution * ((4.8 * offset) / (width * width) - 1.4)
     }
     return boundedSample(height, dx, dz, speed)
+  }
+
+  /** `sample`'s height alone, at half its cost while the water is undisturbed. */
+  height(x: number, z: number, time: number, wind?: WindState, footprint = 0.08): number {
+    const latest = this.disturbances.at(-1)
+    if (latest && time - latest.born <= 2.5) return this.sample(x, z, time, wind, footprint)[0]
+    if (!Number.isFinite(x + z + time)) return WATER_LEVEL
+    const index = lakeIndex(this.bed, x, z)
+    if (index < 0 || !this.bed.water[index]) return WATER_LEVEL
+    return WATER_LEVEL + bound(sampleContactHeight(x, z, time, wind, footprint), 0.22)
   }
 
   clear() {

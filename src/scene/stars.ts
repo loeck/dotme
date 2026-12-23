@@ -234,16 +234,16 @@ export function stellarRadiance(
   u: StarUniforms,
 ) {
   const { random, pixels } = starPoint(starCells(direction), u.uSeed)
-  const brightness = random.z.pow(4.5)
+  const brightness = random.z.pow(6)
   const visibility = smoothstep(
     0,
     NIGHT_FADE,
     u.uSunDirection.y.negate().sub(NIGHT_START).sub(brightness.oneMinus().mul(FAINT_DELAY)),
   )
   // A point source a pixel or so across, the brightest a little wider as a lens spreads them.
-  const radius = mix(0.5, 0.85, brightness)
+  const radius = mix(0.42, 0.72, brightness)
   const point = exp(pixels.dot(pixels).negate().div(radius.pow2().mul(2))).mul(
-    mix(0.3, 0.8, brightness),
+    mix(0.4, 1.25, brightness),
   )
   const twinkle = sin(u.uStarTime.mul(random.y.mul(0.45).add(0.42)).add(random.x.mul(61)))
     .mul(0.055)

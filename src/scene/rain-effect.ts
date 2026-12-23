@@ -43,7 +43,7 @@ import type { RainImpact, RainRepulsor, RainState, SegmentTrace } from './rain-s
 import { SnowSimulation } from './snow-simulation'
 import type { SnowGround, SnowPush } from './snow-simulation'
 import type { WaterContact } from './water-contact'
-import { sampleWaterContact } from './water-surface'
+import { sampleContactHeight } from './water-surface'
 import type { WindState } from './wind'
 
 /** Relative kinetic energy: volume scales with diameter cubed. */
@@ -122,8 +122,8 @@ export class RainEffect {
   private waterContact?: WaterContact
   private readonly sampleSurface = (x: number, z: number, time: number) =>
     this.waterContact
-      ? this.waterContact.sample(x, z, time + this.surfaceTimeOffset, this.surfaceWind)[0]
-      : WATER_Y + sampleWaterContact(x, z, time + this.surfaceTimeOffset, this.surfaceWind)[0]
+      ? this.waterContact.height(x, z, time + this.surfaceTimeOffset, this.surfaceWind)
+      : WATER_Y + sampleContactHeight(x, z, time + this.surfaceTimeOffset, this.surfaceWind)
 
   private readonly lamps: readonly PointLight[]
   private readonly moon: DirectionalLight

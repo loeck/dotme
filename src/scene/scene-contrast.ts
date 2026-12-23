@@ -4,7 +4,9 @@ import {
   float,
   max,
   min,
+  mix,
   renderOutput,
+  select,
   smoothstep,
   texture,
   uniform,
@@ -39,6 +41,12 @@ const MASKED = '.profile-panel, .scene-info-trigger, .scene-sound-trigger'
 const MARGIN = 8
 /** Highest pixel ratio the glyph mask is drawn at. */
 const MASK_MAX_PIXEL_RATIO = 2
+/** Where the backdrop is sampled inside a block, as shares of its box. */
+const BACKDROP_TAPS = [0.05, 0.28, 0.5, 0.72, 0.95].flatMap((x) =>
+  [0.15, 0.5, 0.85].map((y) => [x, y] as const),
+)
+/** Blur radius of the halo round the glyphs, CSS pixels; within `MARGIN`. */
+const HALO = 6
 /** How often the masked elements' geometry is compared, in ms. */
 const GEOMETRY_POLL = 250
 
@@ -58,8 +66,9 @@ export class SceneContrast {
   private readonly exposure = uniform(1)
   /** Mask size in CSS pixels. */
   private readonly size = uniform(new Vector2(1, 1))
-  /** Viewport size in CSS pixels. */
-  private readonly viewport = uniform(new Vector2(1, 1))
+  /** The profile's and the scene controls' boxes: left, top, right, bottom, in top-down UV. */
+  private readonly profile = uniform(new Vector4(0, 0, 1, 1))
+  private readonly controls = uniform(new Vector4(0, 0, 1, 1))
   /** Masked box on the canvas: left, top, width, height, in top-down UV. */
   private readonly box = uniform(new Vector4(0, 0, 1, 1))
   /** The masked box in CSS pixels relative to the canvas, as last rasterized. */
@@ -113,31 +122,30 @@ export class SceneContrast {
         const neighbor = this.mask.sample(uv().add(inset.mul(direction)))
         alpha.assign(min(alpha, neighbor.r.mul(neighbor.a)))
       }
-      // Four diagonal taps cover the 3×3 tent the ink used to average, graded once each.
+      // One ink per block: the backdrop's mean over the whole profile, or over the controls.
+      // Judged per pixel, a cloud's edge behind the text flipped the ink in the middle of a word.
       const luminance = float(0).toVar(),
-        tap = vec2(0.75).div(this.viewport),
-        edge = grade ? grade.frameEdge(screen) : float(1)
-      for (const [x, y] of [
-        [-1, -1],
-        [1, -1],
-        [-1, 1],
-        [1, 1],
-      ] as const) {
-        const radiance = this.backdrop.sample(screen.add(vec2(x, y).mul(tap))).rgb
+        block = select(screen.y.lessThan(this.profile.w), this.profile, this.controls)
+      for (const [x, y] of BACKDROP_TAPS) {
+        const at = mix(block.xy, block.zw, vec2(x, y)),
+          edge = grade ? grade.frameEdge(at) : float(1)
+        const radiance = this.backdrop.sample(at).rgb
         const scene = (grade ? grade.colour(radiance).mul(edge) : radiance).mul(this.exposure)
         luminance.addAssign(
           scene
             .div(scene.add(1))
             .dot(vec3(0.2126, 0.7152, 0.0722))
-            .mul(0.25),
+            .mul(1 / BACKDROP_TAPS.length),
         )
       }
-      // Switch decisively between light and dark ink over midtone clouds.
-      const ink = smoothstep(0.17, 0.185, luminance).oneMinus(),
-        support = smoothstep(0.08, 0.35, ink).mul(0.7)
-      const coverage = alpha.add(max(0, expanded.sub(alpha)).mul(support))
+      // Light ink holds over midtone clouds thanks to its soft halo; only a truly bright sky
+      // (the sun's glare behind the text) turns it dark, on a fainter light halo.
+      const ink = smoothstep(0.42, 0.43, luminance).oneMinus()
+      const halo = max(0, expanded.sub(alpha)).mul(mix(0.45, 0.95, ink))
+      const coverage = alpha.add(halo),
+        tone = ink.mul(alpha).add(ink.oneMinus().mul(halo))
       return renderOutput(
-        vec4(vec3(ink.mul(alpha).div(max(coverage, 0.001))), coverage.mul(this.fade)),
+        vec4(vec3(tone.div(max(coverage, 0.001))), coverage.mul(this.fade)),
         NoToneMapping,
         SRGBColorSpace,
       )
@@ -232,6 +240,32 @@ export class SceneContrast {
       : { left: 0, top: 0, width: 0, height: 0 }
   }
 
+  /** Writes the union box of the text itself (not its padded panel) as top-down canvas UV. */
+  private block(target: Vector4, selector: string, bounds: DOMRect) {
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity
+    const range = document.createRange()
+    for (const element of this.host?.querySelectorAll(selector) ?? []) {
+      range.selectNodeContents(element)
+      const rect = range.getBoundingClientRect()
+      if (rect.width <= 0 && rect.height <= 0) continue
+      left = Math.min(left, rect.left)
+      top = Math.min(top, rect.top)
+      right = Math.max(right, rect.right)
+      bottom = Math.max(bottom, rect.bottom)
+    }
+    if (right <= left || bottom <= top) return
+    target.set(
+      (left - bounds.left) / bounds.width,
+      (top - bounds.top) / bounds.height,
+      (right - bounds.left) / bounds.width,
+      // The links' underline sits just below their text.
+      (bottom - bounds.top + 4) / bounds.height,
+    )
+  }
+
   private moved(bounds: DOMRect) {
     const next = this.measure(bounds),
       region = this.region
@@ -319,6 +353,17 @@ export class SceneContrast {
       ctx.stroke()
       ctx.fill()
     }
+    // The halo goes under the finished glyphs in one pass, so neighbouring letters share it.
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalCompositeOperation = 'destination-over'
+    ctx.shadowColor = 'rgb(0 0 0 / 0.8)'
+    ctx.shadowBlur = HALO * this.dpr
+    ctx.drawImage(this.canvas, 0, 0)
+    ctx.shadowColor = 'transparent'
+    ctx.shadowBlur = 0
+    ctx.globalCompositeOperation = 'source-over'
+    this.block(this.profile.value, '.profile-panel :is(h1, p, nav)', canvasBounds)
+    this.block(this.controls.value, '.scene-info-trigger, .scene-sound-trigger', canvasBounds)
     this.texture.needsUpdate = true
     this.dirty = false
     return true
@@ -352,7 +397,6 @@ export class SceneContrast {
     this.backdrop.value = sceneTexture
     this.exposure.value = renderer.toneMappingExposure
     this.size.value.set(region.width, region.height)
-    this.viewport.value.set(this.width, this.height)
     this.box.value.set(
       region.left / this.width,
       region.top / this.height,

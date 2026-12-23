@@ -4,6 +4,7 @@
  * the grass clumps live in `grass.ts`). Everything is baked once in the world worker and
  * merged per material, so the whole forest costs three draws.
  */
+import { sortFrontToBack } from './draw-order'
 import { atlasRect } from './foliage-atlas'
 import type { AtlasTile } from './foliage-atlas'
 import { latticeHash } from './hash'
@@ -109,15 +110,17 @@ export class MeshBuilder {
     }
     for (const index of indices) this.indices.push(base + index)
   }
-  build(): MeshData {
+  /** `group` consecutive indices stay together when the triangles are put front to back. */
+  build(group = 3): MeshData {
+    const positions = new Float32Array(this.positions)
     return {
-      positions: new Float32Array(this.positions),
+      positions,
       normals: new Int8Array(this.normals),
       colors: new Float32Array(this.colors),
       uvs: new Float32Array(this.uvs),
       bark: new Float32Array(this.bark),
       wind: new Float32Array(this.wind),
-      indices: new Uint32Array(this.indices),
+      indices: sortFrontToBack(new Uint32Array(this.indices), positions, group),
     }
   }
 }

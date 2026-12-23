@@ -162,6 +162,43 @@ export function sampleWaterContact(
   return sampleSpectrum(CONTACT_SPECTRUM, x, z, time, wind, footprint)
 }
 
+/**
+ * The height `sampleWaterContact` returns, without its gradient and velocity: half the
+ * trigonometry. Rain searches the surface several times per landing drop.
+ */
+export function sampleContactHeight(
+  x: number,
+  z: number,
+  time: number,
+  wind?: WindState,
+  footprint = 0,
+) {
+  const rotationX = wind?.rotation[0] ?? 1,
+    rotationY = wind?.rotation[1] ?? 0
+  const swell = wind?.response[0] ?? 1,
+    ripples = wind?.response[1] ?? 1
+  let height = 0
+  for (const wave of CONTACT_SPECTRUM) {
+    const { wavelength, phase, omega, small, crossScale } = wave
+    if (footprint >= wavelength * 0.5) continue
+    const kx = wave.kx * rotationX - wave.kz * rotationY
+    const kz = wave.kz * rotationX + wave.kx * rotationY
+    const spatial = x * kx + z * kz
+    const cross =
+      x * (-kz * crossScale) + z * (kx * crossScale) + omega * time * 0.025 + phase * 1.7
+    const strength = swell * (1 - small) + ripples * small
+    const filter = Math.max(0, Math.min(1, (footprint - wavelength * 0.18) / (wavelength * 0.32)))
+    const base = wave.amplitude * (1 - filter * filter * (3 - 2 * filter))
+    const amplitude = base * (strength < 1 ? strength : 1 + wave.sensitivity * (strength - 1))
+    const packet =
+      (0.72 + 0.28 * Math.cos(spatial * 0.14 - omega * time * 0.07 + phase * 2.3)) *
+      (0.64 + 0.36 * Math.cos(cross))
+    height +=
+      Math.sin(spatial - omega * time + phase + 0.42 * Math.sin(cross * 0.57)) * amplitude * packet
+  }
+  return height
+}
+
 export function swellHeight(x: number, z: number, time: number, wind?: WindState) {
   return sampleWindField(x, z, time, wind)[0]
 }

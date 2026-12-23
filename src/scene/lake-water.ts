@@ -19,7 +19,6 @@ import {
   normalize,
   positionLocal,
   positionWorld,
-  pmremTexture,
   reflector,
   reflect,
   refract,
@@ -125,7 +124,6 @@ export class LakeWaterMaterial extends NodeMaterial {
     uWaterClarity: uniform(1),
     uWaterAgitation: uniform(0.2),
     uNight: uniform(0),
-    uEnvironment: pmremTexture(this.empty),
     uPointerLightPosition: uniform(new Vector3()),
     uPointerLightSource: uniform(new Vector3()),
     uPointerLightStrength: uniform(0),
@@ -149,7 +147,6 @@ export class LakeWaterMaterial extends NodeMaterial {
 
   override dispose() {
     super.dispose()
-    this.uniforms.uEnvironment.dispose()
     this.skyTarget.dispose()
     this.empty.dispose()
   }
@@ -318,21 +315,13 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
     )
     const offset = reflected.sub(flatReflected).mul(rayDistance)
     const projectedReflection = reflectionProjection.mul(vec4(positionWorld.add(offset), 1))
-    this.reflectorNode.uvNode = projectedReflection.xy
-      .div(projectedReflection.w)
-      .mul(0.5)
-      .add(0.5)
-      .flipY()
     const mirrorUv = projectedReflection.xy.div(projectedReflection.w).mul(0.5).add(0.5).flipY()
-    const mirrorEdge = min(
-      min(mirrorUv.x, mirrorUv.y),
-      min(float(1).sub(mirrorUv.x), float(1).sub(mirrorUv.y)),
-    )
-    u.uEnvironment.uvNode = reflected
-    // Let the surface roughness choose its reflection detail; an extra floor
-    // smears the sky across otherwise resolved wave slopes.
-    u.uEnvironment.levelNode = roughness
-    const environment = u.uEnvironment
+    // Past the frame's sides the mirror repeats folded: the banks carry on there, while the
+    // filtered probe this once fell back to drew a dark patch along the edge of the lake.
+    const folded = mirrorUv.x.oneMinus().abs().oneMinus().abs()
+    this.reflectorNode.uvNode = vec2(clamp(folded, 0.002, 0.998), clamp(mirrorUv.y, 0, 1))
+    // Above or below the frame only the sky is left to reflect.
+    const mirrorShare = smoothstep(0, 0.06, min(mirrorUv.y, mirrorUv.y.oneMinus()))
     // Plain mip chain instead of PMREM: one GGX lobe of width ~1.16·roughness rad
     // spans roughness·size·1.5 texels of a 90° face.
     const skySize = float(material.skyTarget.width)
@@ -343,11 +332,9 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
     )
     const localReflection = this.reflectorNode
     // The mirror covers the scenery; sky shows through where it is transparent.
-    const reflection = mix(
-      environment,
-      localReflection.rgb.add(sky.rgb.mul(float(1).sub(clamp(localReflection.a, 0, 1)))),
-      smoothstep(0, 0.06, mirrorEdge),
-    )
+    const reflection = localReflection.rgb
+      .mul(mirrorShare)
+      .add(sky.rgb.mul(float(1).sub(clamp(localReflection.a, 0, 1).mul(mirrorShare))))
     const bedDepthAt = (coordinate: typeof fieldUv) =>
       u.uBedHeight.sample(
         clamp(coordinate.mul(u.uBedFieldLayout.xy), halfTexel, u.uBedFieldLayout.xy.sub(halfTexel)),
@@ -525,7 +512,7 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
     // near water reflects it only through steeper facets.
     const slopeVariance = mix(
       mix(0.006, 0.02, u.uWaterAgitation),
-      mix(0.05, 0.09, u.uWaterAgitation),
+      mix(0.032, 0.07, u.uWaterAgitation),
       u.uNight,
     )
     const glitterPath = exp(tanHalf2.div(slopeVariance).negate()).div(cosHalf.pow(4))
@@ -540,10 +527,16 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
     )
     const facets = smoothstep(0.42, 0.75, flicker)
     const resolved = smoothstep(0.6, 0.25, footprint.mul(34))
-    const sparkle = mix(float(0.16), facets.mul(1.6), resolved)
+    // By night the unresolved mean gives way to separate glints: moonlight on small waves is a
+    // scatter of points, not a sheet.
+    const sparkle = mix(
+      mix(float(0.16), facets.mul(0.5).add(0.04), u.uNight),
+      facets.mul(1.6),
+      resolved,
+    )
     const glitter = glitterPath
       .mul(sparkle)
-      .mul(mix(0.11, 0.3, u.uNight))
+      .mul(mix(0.11, 1, u.uNight))
       .mul(u.uLightColor.rgb)
       .mul(sunlit)
       .mul(u.uDirectSun)

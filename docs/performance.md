@@ -323,9 +323,12 @@ after on this GPU, so the saving is within noise here; the images did not change
 The text-contrast overlay covers only the bounding box of the profile and the two scene
 controls (plus 8 CSS pixels) instead of the viewport: its mask canvas and quad follow that box,
 re-measured on resize observers and every 250 ms against layout shifts, so it also follows the
-profile while it fades in. It samples the graded backdrop four times (diagonal taps over the old
-3×3 tent) instead of nine, and the mask rebuilds on hover only over the profile's links (their
+profile while it fades in. It samples the graded backdrop at fifteen fixed points
+per block, and the mask rebuilds on hover only over the profile's links (their
 underline) rather than on every pointer move inside `main`. It costs under 0.05 ms here.
+
+The profile's ink is chosen once per block, from the mean of the backdrop behind the whole text or
+the controls, with a soft halo: chosen per pixel, a cloud's edge flipped it in the middle of a word.
 
 The waterfall fluid pass is 0.08 ms of capture and 0.03 ms of filtering at 128² on this GPU. Its
 depth and thickness captures cannot share one MRT pass: depth is depth-tested with no blending,
@@ -338,6 +341,19 @@ writes its exposure into a reused look, the async pointer step only starts when 
 is pending, the fluid and lakebed passes keep their saved renderer state in fields, and the
 waterfall uploads its foam attribute only when a value changed (positions and velocities change
 for every parcel each step and still upload whole).
+
+### Draw order
+
+Every opaque mesh sits at the origin, so three's own depth sort left them in creation order: the sky
+and the lake were shaded in full, then covered by the forest. `draw-order.ts` orders the draws from
+the undergrowth to the sky dome, and the world worker sorts each static index buffer front to back
+from the camera's rest position (a linear counting sort; the camera only drifts a metre or two), so
+the depth test rejects hidden cards before they are shaded. With the lake no longer sampling the
+filtered probe, the view pass went from about 13.7-14.1 to 11.4-11.7 ms by day and from about 15 to
+12.3 ms in heavy rain (interleaved runs, WebGPU, 1280x720, on a host shared with other work).
+
+Rain, the waterfall's landing drops and pointer picking that only need the lake's height use
+`sampleContactHeight`, half the trigonometry of the full contact sample.
 
 ### Dynamic resolution
 
