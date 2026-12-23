@@ -101,13 +101,12 @@ export class EnvironmentProbe {
    * caller yields a frame between the steps (`frame`).
    */
   async prepare(frame: () => Promise<void>) {
-    const { renderer, scene, water } = this.world
+    const { renderer, scene } = this.world
     renderer.initRenderTarget(this.target)
     await this.filter.compileCubemapShader()
     await frame()
     this.filteredTarget = this.filter.fromCubemap(this.target.texture)
     scene.environment = this.filteredTarget.texture
-    water.material.uniforms.uEnvironment.value = this.filteredTarget.texture
     await frame()
     this.camera.coordinateSystem = renderer.coordinateSystem
     this.camera.updateCoordinateSystem()
@@ -201,12 +200,9 @@ export class EnvironmentProbe {
   /** Filter once per completed sweep, before the main render. Lazy filtering
    *  inside a material upload would nest renderer calls and disturb bindings. */
   private filterEnvironment() {
-    const { scene, water } = this.world
-    if (this.world.filtered) {
-      this.filteredTarget = this.filter.fromCubemap(this.target.texture, this.filteredTarget)
-      scene.environment = this.filteredTarget.texture
-    }
-    water.material.uniforms.uEnvironment.value = this.filteredTarget?.texture ?? this.target.texture
+    if (!this.world.filtered) return
+    this.filteredTarget = this.filter.fromCubemap(this.target.texture, this.filteredTarget)
+    this.world.scene.environment = this.filteredTarget.texture
   }
 
   /** CubeCamera.update for one face, so a refresh spreads over six frames. */

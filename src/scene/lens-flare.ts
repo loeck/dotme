@@ -15,7 +15,7 @@ const GHOSTS: readonly Readonly<{ at: number; radius: number; tint: readonly num
 ]
 
 /** Brightness of each ghost relative to the flare's strength, in exposed radiance units. */
-const GHOST_GAIN = 0.8
+const GHOST_GAIN = 0.16
 
 /**
  * How strongly the sun flares the lens: only while its disc is in or just outside the frame
@@ -51,13 +51,14 @@ export function lensFlare(
     const position = centre.add(offset.mul(ghost.at))
     const d = coord.sub(position).mul(vec2(aspect, 1))
     const r2 = dot(d, d).div(ghost.radius * ghost.radius)
-    // A soft disc with a slightly brighter rim, as an iris-shaped ghost has.
-    const disc = smoothstep(1, 0.75, r2).mul(r2.mul(0.5).add(0.5))
+    // A defocused disc: a wide soft edge and a barely brighter rim. A crisp edge reads as a
+    // bubble floating in the scene rather than light inside the lens.
+    const disc = smoothstep(1, 0.3, r2).mul(r2.mul(0.35).add(0.65))
     sum = sum.add(vec3(...ghost.tint).mul(disc))
   }
   // Ghosts fade as the sun nears the centre, where they collapse onto it.
   const spread = smoothstep(0.02, 0.15, offset.length())
-  const halo = exp(coord.sub(sun).mul(vec2(aspect, 1)).length().mul(-9)).mul(0.25)
+  const halo = exp(coord.sub(sun).mul(vec2(aspect, 1)).length().mul(-9)).mul(1.1)
   return sum
     .mul(spread)
     .add(vec3(1, 0.85, 0.62).mul(halo))

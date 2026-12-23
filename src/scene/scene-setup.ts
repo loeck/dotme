@@ -15,6 +15,7 @@ import type {
   WebGPURenderer,
 } from 'three/webgpu'
 
+import { DRAW_ORDER } from './draw-order'
 import { LAKE_BOUNDS, WATER_LEVEL } from './lake-bed'
 import { FISH_LAYER } from './lake-fish'
 import type { LakeReflector } from './lake-water'
@@ -149,6 +150,7 @@ export function buildTerrainMeshes(
     resources.own(geometry)
     const mesh = new Mesh(geometry, material)
     mesh.receiveShadow = true
+    mesh.renderOrder = DRAW_ORDER.terrain
     mesh.updateMatrixWorld(true)
     mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false
     terrainGroup.add(mesh)

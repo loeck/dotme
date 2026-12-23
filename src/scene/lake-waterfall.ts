@@ -56,7 +56,7 @@ import {
   PATTERN_PERIOD,
   tiledNoise,
 } from './water-noise'
-import { fieldUvNode, sampleWaterContact, windFieldNode } from './water-surface'
+import { fieldUvNode, sampleContactHeight, windFieldNode } from './water-surface'
 import { waterfallDrift } from './waterfall-flow'
 import {
   fallCore,
@@ -951,8 +951,8 @@ export class LakeWaterfall {
       // spectrum for parcels that are still high above the lake.
       if (active && ly < 0.2 && previous > -0.2 && vy < 0) {
         const surface = this.contact
-          ? this.contact.sample(x, z, time, wind)[0] - WATER_LEVEL
-          : sampleWaterContact(x, z, time, wind, 0.08)[0]
+          ? this.contact.height(x, z, time, wind) - WATER_LEVEL
+          : sampleContactHeight(x, z, time, wind, 0.08)
         if (previous > surface && ly <= surface) {
           const bin = Math.max(0, Math.min(2, Math.floor((lx / this.fall.width + 0.5) * 3)))
           const impact = required(this.impactBins[bin])

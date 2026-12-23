@@ -49,7 +49,7 @@ they hide the stars.
 
 Stars are point sources drawn in screen pixels (`starPoint` in `stars.ts`): each sky cell holds
 one star whose offset is divided, axis by axis, by that axis's pixel footprint, so it stays a
-round dot about a pixel across (0.5–0.85 px radius, brighter stars a little wider) although the
+round dot about a pixel across (0.42–0.72 px radius, brighter stars a little wider) although the
 cells are twice as wide as tall and narrow toward the zenith. Filtering in cell units stretched
 them sideways.
 
@@ -305,6 +305,8 @@ to 1.6 times), scales with the weather's diffuse light to the fourth power (so c
 but removes it) and needs a clear line of sight: a ray from the eye toward the sun that meets the
 ground, a rock or a crown hides it. The level eases over a few frames, so a crown swaying across
 the disc does not blink it. In a bright golden frame the ghosts stay subtle by design.
+The occlusion ray crosses the whole terrain, so it is cast only while the sun can flare, and then
+every sixth frame.
 
 Indirect terrain light, local reflections and weather remain artistic approximations.
 Validate changes with seeded clear/cloudy captures at noon, sunrise (`startTime=06:00`),

@@ -1,6 +1,7 @@
 import { Mesh, Scene, SphereGeometry } from 'three/webgpu'
 import type { PerspectiveCamera } from 'three/webgpu'
 
+import { DRAW_ORDER } from './draw-order'
 import type { LandscapeState } from './landscape-state'
 import type { ResourceScope } from './resource-scope'
 import type { SkyAtmosphere } from './sky-atmosphere'
@@ -33,6 +34,7 @@ export class SkyDome {
     const geometry = new SphereGeometry(260, 32, 16)
     this.mesh = new Mesh(geometry, this.material)
     this.mesh.frustumCulled = false
+    this.mesh.renderOrder = DRAW_ORDER.sky
     scene.add(this.mesh)
     const reflected = new Mesh(geometry, this.material)
     reflected.frustumCulled = false

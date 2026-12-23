@@ -46,7 +46,7 @@ move; once a dash falls below a pixel it resolves to its mean, so far water glow
 of aliasing. The former glints, a per-cell jittered normal raised to the 350th power, salted the
 lake with isolated white pixels far outside the sun's path. A pale green subsurface glow sits on
 top of the reflected and transmitted light. At night the short capillary glints fade and the
-glitter follows the moon, with a wider slope variance (0.05–0.09) so its path runs long; the bed takes a dim tint that fades with depth, so only the shallows stay
+glitter follows the moon, with a wider slope variance (0.032–0.07) so its path runs long; the bed takes a dim tint that fades with depth, so only the shallows stay
 visible over near-black water. Shoreline
 foam is a bright animated band whose width follows wave arrival. Calm water leaves only a trace
 of it in patches; far away, where the band is held at a pixel and a half so it does not alias,
@@ -68,7 +68,14 @@ the water roughness without an additional blur floor; the environment probe uses
 faces on desktop and 128-pixel faces on mobile. The probe refreshes one face at a time, so
 sky seen through the planar mirror comes instead from a sky-only cube (128-pixel faces, 64 on
 low power) rendered every frame: clouds the cursor clears show in the lake as soon as in the
-sky. The probe still fills the mirror's screen edges.
+sky. Past the frame's left and right edges the mirror repeats folded, so the banks carry on;
+above and below it only the sky cube is left. The lake no longer samples the filtered probe, which
+drew a dark patch along the edge of the frame.
+
+The mirror composes the sky by its alpha, so every opaque material must write 1 there. Foliage uses
+alpha-to-coverage, for which three keeps the partial coverage in the written alpha: the material
+forces it to 1 in single-sampled passes (`foliageMaterial` in `vegetation.ts`), or sky shows through
+each leaf rim and reflected crowns turn into pale lace.
 
 The solver does not model nonlinear breaking waves or volumetric fluid flow. Its
 depth response is a bounded shallow-water approximation rather than a full dispersion

@@ -7,9 +7,11 @@ import {
   floor,
   fract,
   fwidth,
+  max,
   min,
   mix,
   normalize,
+  output,
   positionLocal,
   positionWorld,
   pow,
@@ -43,6 +45,7 @@ import {
 } from 'three/webgpu'
 import type { Node, Object3D } from 'three/webgpu'
 
+import { DRAW_ORDER } from './draw-order'
 import type { LightingState } from './lighting'
 import type { PointerLightResponse } from './pointer-light'
 import type { Season } from './season'
@@ -152,7 +155,7 @@ export class Vegetation {
 
   private add(
     parent: Object3D,
-    name: string,
+    name: 'wood' | 'foliage' | 'undergrowth',
     data: MeshData,
     material: MeshStandardNodeMaterial,
     castShadow: boolean,
@@ -176,6 +179,7 @@ export class Vegetation {
     if (geometry.boundingSphere) geometry.boundingSphere.radius += 1.5
     const mesh = new Mesh(geometry, material)
     mesh.name = `Vegetation ${name}`
+    mesh.renderOrder = DRAW_ORDER[name]
     mesh.castShadow = castShadow
     if (castShadow) mesh.layers.enable(SHADOW_LAYER)
     if (mainViewOnly) mesh.layers.set(UNDERGROWTH_LAYER)
@@ -318,7 +322,7 @@ export class Vegetation {
     const material = new MeshStandardNodeMaterial({
       roughness: 0.95,
       metalness: 0,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.75,
       side: DoubleSide,
     })
     material.positionNode = positionLocal.add(this.sway(TREE_SWAY_GAIN, 1, CROWN_FLUTTER))
@@ -329,6 +333,13 @@ export class Vegetation {
     // samples rather than a hard per-pixel test; single-sampled passes (shadows, mirror, probe)
     // keep the alpha test.
     material.alphaToCoverage = true
+    // Three then leaves each cutout's partial coverage in the written alpha. Only a multisampled
+    // target consumes it: the lake mirror composes its sky by alpha, so every leaf rim of a
+    // reflected crown let the sky through and the crowns turned into pale blue lace.
+    const opaque = uniform(0).onObjectUpdate(({ renderer }) =>
+      (renderer?.getRenderTarget()?.samples ?? 0) > 1 ? 0 : 1,
+    )
+    material.outputNode = vec4(output.rgb, max(output.a, opaque))
     // Needle-to-needle and leaf-to-leaf tone, kept within about ±35% of the palette: a wider
     // spread pushed sunlit leaves into the tone curve's shoulder, which washed them pale grey.
     const tone = vertexColor().rgb.mul(sample.r.mul(0.6).add(0.55))

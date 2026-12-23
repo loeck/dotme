@@ -120,7 +120,7 @@ export class ScenePicker {
     const state = wind.sample(time)
     for (let i = 0; i < 3; i++) {
       this.waterPlane.constant = -(
-        contact.sample(this.waterHit.x, this.waterHit.z, time, state)[0] + this.pointerHeight
+        contact.height(this.waterHit.x, this.waterHit.z, time, state) + this.pointerHeight
       )
       if (!ray.intersectPlane(this.waterPlane, this.waterHit)) return null
     }

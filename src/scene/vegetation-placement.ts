@@ -508,8 +508,9 @@ export function prepareVegetation(
   )
 
   return {
-    wood: wood.build(),
-    foliage: foliage.build(),
+    // A few rings of a tube keep the vertex cache warm; a card is one quad.
+    wood: wood.build(48),
+    foliage: foliage.build(6),
     undergrowth: undergrowth.build(),
     atlas: bakeFoliageAtlas(seed, mobile),
     pick: Float32Array.from(pickSpheres),
