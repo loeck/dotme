@@ -20,6 +20,8 @@
     ],
     "no-undef": "error",
     "no-shadow": "error",
+    "no-unused-private-class-members": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
     "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
     "import/no-unassigned-import": [
       "warn",

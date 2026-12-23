@@ -43,8 +43,8 @@ const within = (value: Node<'float'>, low: number, high: number) =>
 const AUTUMN_YELLOW = vec3(0.25, 0.175, 0.026)
 const AUTUMN_ORANGE = vec3(0.25, 0.105, 0.02)
 const AUTUMN_DEEP = vec3(0.15, 0.052, 0.022)
-/** A bare crown's twig haze and the dead leaves a young beech or oak holds: grey-brown. */
-const WINTER_LEAVES = vec3(0.08, 0.068, 0.058)
+/** The dry leaves a winter crown holds: a faded, warm brown, or the blue sky turns them slate. */
+const WINTER_LEAVES = vec3(0.17, 0.105, 0.05)
 
 /**
  * Seasonal foliage: a separate multiply/blend on the cards' base colour and a thinning of their
@@ -109,13 +109,10 @@ export function seasonalFoliage(tint: SeasonTint, base: Node<'vec3'>, coverage: 
 
   const fresh = mix(base, base.mul(vec3(1.16, 1.1, 0.86)), tint.spring.mul(deciduous))
   const albedo = mix(mix(fresh, autumnColour, turn), winterColour, tint.winter.mul(deciduous))
-  // Winter strips most cards (a birch almost all, a beech keeps its dead leaves longest) and
-  // every shaded core, so the crowns thin to a haze of twigs.
-  const keep = float(0.12)
-    .sub(birch.mul(0.09))
-    .add(beech.mul(0.1))
-    .add(oak.mul(0.02))
-    .mul(float(1).sub(core))
+  // Winter thins every crown but leaves it whole: the cards are clusters of leaves, not twigs, so
+  // stripping most of them left a few floating clumps rather than bare branches. A birch loses the
+  // most, a beech holds its dead leaves longest.
+  const keep = float(0.62).sub(birch.mul(0.2)).add(beech.mul(0.14)).add(oak.mul(0.06))
   const kept = step(shed, mix(float(1), keep, tint.winter.mul(deciduous)))
   return { albedo, coverage: coverage.mul(kept) }
 }

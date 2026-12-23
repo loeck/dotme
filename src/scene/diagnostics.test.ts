@@ -5,24 +5,33 @@ import { required } from '../invariant'
 import { SceneRenderDiagnostics } from './diagnostics'
 import type { GpuCaptureRenderer } from './diagnostics'
 
-function createRenderer(timestamps: Map<string, number>, features = true) {
+/** A fake GPU: each context's pass takes `times[uid]` and is caught by every running timer. */
+function createRenderer(times: Map<string, number>, features = true) {
+  const running = new Set<{ delta: number }>()
   const inspector = new InspectorBase()
-  const backend = {
-    trackTimestamp: false,
-    getTimestamp: (uid: string) => timestamps.get(uid) ?? null,
-    hasTimestampQuery: (uid: string) => timestamps.has(uid),
+  inspector.beginRender = (uid: string) => {
+    for (const timer of running) timer.delta += times.get(uid) ?? 0
   }
   const renderer: GpuCaptureRenderer = {
-    backend,
     inspector,
     hasFeature: () => features,
-    resolveTimestampsAsync: () => Promise.resolve(undefined),
+    createTimer: () => {
+      const time = { delta: 0 }
+      return {
+        begin: () => running.add(time),
+        end: () => {
+          running.delete(time)
+          return Promise.resolve(time)
+        },
+      }
+    },
   }
-  return { renderer, inspector, backend }
+  return { renderer, inspector, running }
 }
 
 function renderInto(inspector: InspectorBase, uid: string) {
   inspector.beginRender(uid, new Scene(), new PerspectiveCamera(), new RenderTarget(1, 1))
+  inspector.finishRender(uid)
 }
 
 it('records cpu samples without gpu attribution when no renderer is given', () => {
@@ -81,12 +90,14 @@ it('sums gpu time by target name, else by pass name, and records pass parents', 
   const frame = diagnostics.frameStart(100)
   const main = diagnostics.begin('main', 0)
   inspector.beginRender('u1', new Scene(), new PerspectiveCamera(), shadow)
+  inspector.finishRender('u1')
   const inner = diagnostics.begin('view', 1)
   renderInto(inspector, 'u2')
   diagnostics.end(inner, 2)
   diagnostics.end(main, 2)
   const water = diagnostics.begin('water', 2)
   inspector.beginRender('u3', new Scene(), new PerspectiveCamera(), shadow)
+  inspector.finishRender('u3')
   diagnostics.end(water, 3)
   // Renders outside any pass are neither timed nor attributed.
   renderInto(inspector, 'u4')
@@ -98,14 +109,14 @@ it('sums gpu time by target name, else by pass name, and records pass parents', 
   expect(required(capture?.passes['main'])[0]?.parent).toBeNull()
 })
 
-it('restores timestamp tracking and unwraps hooks after the gpu resolve', async () => {
-  const { renderer, inspector, backend } = createRenderer(new Map([['u1', 3]]))
+it('stops timing and unwraps hooks after the gpu resolve', async () => {
+  const { renderer, inspector, running } = createRenderer(new Map([['u1', 3]]))
   const diagnostics = new SceneRenderDiagnostics()
   diagnostics.start(renderer)
-  expect(backend.trackTimestamp).toBe(true)
   diagnostics.stop()
   await diagnostics.resolveGpu()
-  expect(backend.trackTimestamp).toBe(false)
+  renderInto(inspector, 'u1')
+  expect(running.size).toBe(0)
   diagnostics.start(renderer)
   const frame = diagnostics.frameStart(100)
   const pass = diagnostics.begin('main', 0)
@@ -118,7 +129,7 @@ it('restores timestamp tracking and unwraps hooks after the gpu resolve', async 
 })
 
 it('leaves gpu samples empty when the timestamp feature is unavailable', async () => {
-  const { renderer, inspector, backend } = createRenderer(new Map([['u1', 1]]), false)
+  const { renderer, inspector, running } = createRenderer(new Map([['u1', 1]]), false)
   const diagnostics = new SceneRenderDiagnostics()
   diagnostics.start(renderer)
   const frame = diagnostics.frameStart(100)
@@ -130,5 +141,29 @@ it('leaves gpu samples empty when the timestamp feature is unavailable', async (
   const capture = await diagnostics.resolveGpu()
   expect(capture?.gpuAvailable).toBe(false)
   expect(required(required(capture?.passes['main'])[0]).gpuMs).toBeNull()
-  expect(backend.trackTimestamp).toBe(false)
+  expect(running.size).toBe(0)
+})
+
+it('keeps a nested render out of the time of the one around it', async () => {
+  const { renderer, inspector } = createRenderer(
+    new Map([
+      ['view', 5],
+      ['shadow', 2],
+    ]),
+  )
+  const shadow = new RenderTarget(1, 1)
+  shadow.texture.name = 'shadow'
+  const diagnostics = new SceneRenderDiagnostics()
+  diagnostics.start(renderer)
+  const frame = diagnostics.frameStart(100)
+  const pass = diagnostics.begin('view', 0)
+  inspector.beginRender('view', new Scene(), new PerspectiveCamera(), new RenderTarget(1, 1))
+  inspector.beginRender('shadow', new Scene(), new PerspectiveCamera(), shadow)
+  inspector.finishRender('shadow')
+  inspector.finishRender('view')
+  diagnostics.end(pass, 2)
+  diagnostics.frameEnd(frame)
+  diagnostics.stop()
+  const capture = await diagnostics.resolveGpu()
+  expect(capture?.targets).toEqual({ shadow: 2, view: 5 })
 })

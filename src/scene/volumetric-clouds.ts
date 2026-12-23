@@ -359,7 +359,7 @@ export class VolumetricClouds {
     const scale = Math.max(0.05, levels.bodyScale)
     if (Math.abs(scale - this.bodyScale) > 1e-6) {
       const ratio = scale / this.bodyScale
-      for (const radius of u.uCloudRadii.array) {
+      for (const radius of u.uCloudRadii.array ?? []) {
         if (!(radius instanceof Vector4)) continue
         radius.x *= ratio
         radius.z *= ratio
