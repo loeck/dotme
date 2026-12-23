@@ -16,7 +16,7 @@ import {
 } from 'three/tsl'
 import {
   DoubleSide,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
@@ -132,7 +132,7 @@ export class LakeFireflies {
     this.gathered = new Float64Array(centers.length / 3)
     geometry.setAttribute(
       'aCenter',
-      new InstancedBufferAttribute(this.origins.slice(), 3).setUsage(DynamicDrawUsage),
+      new InstancedBufferAttribute(this.origins.slice(), 3).setUsage(StreamDrawUsage),
     )
     geometry.setAttribute('aMotion', new InstancedBufferAttribute(this.motions, 3))
     geometry.instanceCount = centers.length / 3

@@ -57,6 +57,7 @@ import { cloudShadow } from './cloud-shadows'
 import type { CloudShadowUniforms } from './cloud-shadows'
 import { pointerLanternGlint, pointerLightAt } from './pointer-light'
 import type { PointerLightUniforms } from './pointer-light'
+import { shoreIce, snowCover } from './snow-cover'
 import { WATER_IOR, WaterLightingModel } from './water-lighting'
 import { contactNoise } from './water-noise'
 import {
@@ -150,6 +151,36 @@ export class LakeWaterMaterial extends NodeMaterial {
     this.skyTarget.dispose()
     this.empty.dispose()
   }
+}
+
+/** Colour of the ice along the banks. */
+const ICE_TINT = vec3(0.66, 0.76, 0.82)
+
+/**
+ * The frozen shelf at `p`, `shore` metres from the bank: x, the share of the surface under ice, a
+ * shelf `shoreIce` metres wide with a broken edge; y, how much of it frost and snow whiten. A
+ * uniform branch, so an unfrozen lake pays nothing for it.
+ */
+function iceAt(p: Node<'vec2'>, shore: Node<'float'>, footprint: Node<'float'>) {
+  return Fn(() => {
+    const ice = vec2(0).toVar()
+    If(shoreIce.greaterThan(0.05), () => {
+      const edge = contactNoise(p.mul(0.35))
+        .mul(1.1)
+        .add(contactNoise(p.mul(1.6)).mul(0.35))
+        .add(0.1)
+        .mul(shoreIce)
+      const soft = max(footprint, 0.05)
+      const share = smoothstep(edge.add(soft), edge.sub(soft), max(0, shore))
+      const frost = contactNoise(p.mul(1.9))
+        .mul(0.34)
+        .add(contactNoise(p.mul(7.3)).mul(0.14))
+        .add(0.22)
+        .add(snowCover.mul(0.28))
+      ice.assign(vec2(share, share.mul(frost)))
+    })
+    return ice
+  })()
 }
 
 export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
@@ -272,13 +303,17 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
       .mul(wakeGate)
       .mul(wakeBehind)
     const wakeFoam = wakeArms.mul(0.12).add(wakeTransverse.mul(0.05)).mul(wakeGate).mul(wakeBehind)
-    const slope = incidentSlope
+    // A frozen shelf along the banks. Phones skip it: their water shader already sits at the
+    // edge of what an Arm compiler accepts (docs/performance.md).
+    const ice = lowPower ? undefined : iceAt(p, shore, footprint).toVar()
+    const waves = incidentSlope
       .sub(
         shoreNormal
           .mul(incidentSlope.dot(shoreNormal))
           .mul(float(1).sub(smoothstep(0, u.uCell.mul(2), max(0, shore)))),
       )
       .add(wakeSlope)
+    const slope = ice ? waves.mul(ice.x.mul(0.94).oneMinus()) : waves
     const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate()))
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(normal, 0)).xyz)
     const view = normalize(cameraPosition.sub(positionWorld))
@@ -288,7 +323,7 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
       .mul(0.97963)
       .add(0.02037)
     const reveal = exp(p.sub(u.uPointer.xy).dot(p.sub(u.uPointer.xy)).div(-2.8)).mul(u.uPointer.z)
-    const roughness = mix(
+    const waterRoughness = mix(
       mix(mix(0.018, 0.07, u.uWaterAgitation), mix(0.05, 0.07, u.uWaterAgitation), u.uNight),
       0.015,
       reveal,
@@ -296,6 +331,7 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
       .pow(2)
       .add(min(0.04, rain.z.add(rings.z)))
       .sqrt()
+    const roughness = ice ? waterRoughness.add(ice.x.mul(0.12)) : waterRoughness
     const reflected = reflect(view.negate(), normal)
     const flatReflected = reflect(view.negate(), vec3(0, 1, 0))
     const reflectionMatrix = new Matrix4()
@@ -501,7 +537,13 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
       }
       return total
     })()
-    const foam = min(0.97, film.add(fragments.mul(0.8)).add(rain.a).add(wakeFoam).add(meniscus))
+    const whitewater = min(
+      0.97,
+      film.add(fragments.mul(0.8)).add(rain.a).add(wakeFoam).add(meniscus),
+    )
+    // Ice shades as a milky share of the surface: no foam gathers on it, and what stays clear
+    // still mirrors the bank.
+    const foam = ice ? whitewater.mul(ice.x.oneMinus()).add(ice.y) : whitewater
     // Sun and moon glitter as a glitter path (Cox and Munk): the shaded normal already carries
     // the resolved waves, and the facets below a pixel spread around it with a slope variance,
     // so the path is a smooth column under the light rather than glints salting the whole lake.
@@ -578,8 +620,9 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
     material.waterLighting.foamNode = foam
     material.waterLighting.roughnessNode = roughness
     material.waterLighting.worldNormalNode = normal
-    material.colorNode = vec3(0.95, 0.98, 0.97).mul(foam)
-    material.emissiveNode = mix(
+    const foamTint = vec3(0.95, 0.98, 0.97)
+    material.colorNode = (ice ? mix(foamTint, ICE_TINT, ice.x) : foamTint).mul(foam)
+    const radiance = mix(
       waterColumn,
       reflection,
       mix(reflectance, min(reflectance, 0.16), reveal.mul(0.85)),
@@ -594,6 +637,14 @@ export class LakeReflector extends Mesh<BufferGeometry, LakeWaterMaterial> {
       .add(glitter.mul(float(1).sub(foam)).mul(lightGate))
       .add(sss.mul(float(1).sub(foam)).mul(lightGate))
       .add(shafts.mul(float(1).sub(foam)).mul(lightGate))
+    // The lake has no diffuse sky light of its own: ice takes the mean radiance of the sky above.
+    material.emissiveNode = ice
+      ? radiance.add(
+          cubeTexture(material.skyTarget.texture, vec3(0, 1, 0), log2(skySize))
+            .rgb.mul(ICE_TINT)
+            .mul(ice.y),
+        )
+      : radiance
   }
 
   private readonly skyCamera = new CubeCamera(0.1, 10, this.material.skyTarget)

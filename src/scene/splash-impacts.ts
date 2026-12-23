@@ -26,7 +26,7 @@ import {
 import {
   CustomBlending,
   DoubleSide,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedBufferAttribute,
   InstancedMesh,
   MeshStandardNodeMaterial,
@@ -70,7 +70,7 @@ export class SplashImpacts {
     this.pool = Array.from({ length: mobile ? 64 : 128 }, () => null)
     const makeData = () =>
       new InstancedBufferAttribute(new Float32Array(this.pool.length * 3), 3).setUsage(
-        DynamicDrawUsage,
+        StreamDrawUsage,
       )
     const geometry = new PlaneGeometry(1, 1, 64, 7)
     geometry.setAttribute('aLanding', makeData())
@@ -213,7 +213,7 @@ export class SplashImpacts {
     this.slopes = new InstancedMesh(slopeGeometry, slopeMaterial, this.pool.length)
     this.slopes.name = 'splash-water-normal-packets'
     for (const mesh of [this.mesh, this.slopes]) {
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+      mesh.instanceMatrix.setUsage(StreamDrawUsage)
       mesh.frustumCulled = false
       mesh.visible = false
       mesh.count = 0

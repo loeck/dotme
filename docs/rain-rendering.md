@@ -56,6 +56,15 @@ intensity (75 s of full snowfall for a complete cover), opens at 55% of the squa
 intensity (the scene arrives mid-snowfall), and melts in about 110 s at 4 °C once the snow stops,
 slower in colder air. Reduced motion freezes it.
 
+Frost also freezes the lake's edge (`iceWidth` in `weather-state.ts`): a shelf up to 6 m wide,
+from nothing at 2 °C to its full width at −7 °C, that follows a refreshed temperature over a minute
+or two. Only a measured or forced temperature grows it, never the season's average. In the water
+shader (`iceAt` in `lake-water.ts`) it has a broken edge, flattens the waves, sheds the foam and
+takes its milky white from the mean of the reflected sky, since the lake has no diffuse sky light.
+It is only an appearance: stones, rings and floating leaves still treat it as water. Low-power
+devices leave it out, because their water shader is at the limit of an Arm compiler
+([low-power profile](performance.md#low-power-profile)).
+
 The rain's programs are compiled in the overlay's own state (onto the canvas, untoned and linear,
 against the scene), as `renderOverlay` draws them; compiling them in the scene's toned state built
 variants that were never used while the first rainy frame compiled two more.

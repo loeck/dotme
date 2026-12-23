@@ -3,7 +3,7 @@ import {
   DepthTexture,
   NoToneMapping,
   LinearSRGBColorSpace,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   Group,
   HalfFloatType,
   InstancedBufferAttribute,
@@ -61,10 +61,10 @@ function instancedPlane(capacity: number, firstName: string, secondName: string,
   geometry.setAttribute('uv', plane.getAttribute('uv').clone())
   plane.dispose()
   const first = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
-    DynamicDrawUsage,
+    StreamDrawUsage,
   )
   const second = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
-    DynamicDrawUsage,
+    StreamDrawUsage,
   )
   geometry.setAttribute(firstName, first)
   geometry.setAttribute(secondName, second)
@@ -154,7 +154,7 @@ export class RainEffect {
     this.contactAges = new InstancedBufferAttribute(
       new Float32Array(this.simulation.drops.length),
       1,
-    ).setUsage(DynamicDrawUsage)
+    ).setUsage(StreamDrawUsage)
     this.drops.geometry.setAttribute('aContactAge', this.contactAges)
     this.drops.attributes.push(this.contactAges)
     this.waves = instancedPlane(this.simulation.impacts.length, 'aImpact', 'aArrival')
@@ -386,9 +386,11 @@ export class RainEffect {
 
   private upload(batch: ReturnType<typeof instancedPlane>, count: number) {
     batch.geometry.instanceCount = count
+    // Without a range three uploads the whole buffer: an empty batch must not be flagged at all.
+    if (!count) return
     for (const attribute of batch.attributes) {
       attribute.clearUpdateRanges()
-      if (count) attribute.addUpdateRange(0, count * attribute.itemSize)
+      attribute.addUpdateRange(0, count * attribute.itemSize)
       attribute.needsUpdate = true
     }
   }

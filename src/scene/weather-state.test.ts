@@ -15,6 +15,7 @@ import {
 import {
   advanceRainMemory,
   advanceSnowCover,
+  iceWidth,
   rainbowFactor,
   RAIN_MEMORY_SECONDS,
   SceneWeatherState,
@@ -276,5 +277,29 @@ describe('snowfall', () => {
     for (let i = 0; i < 30; i++) snow.update(1 / 30)
     const after = snow.flakes.filter((flake) => flake.alive).map((flake) => flake.vx)
     expect(mean(after)).toBeGreaterThan(mean(before) + 2)
+  })
+})
+
+describe('ice along the banks', () => {
+  const frost = { weather: 'clear', rain: { intensity: 0, wind: { x: 0, z: 0 } } } as const
+
+  it('widens with the frost and needs a measured temperature', () => {
+    expect(iceWidth(4)).toBe(0)
+    expect(iceWidth(-1)).toBeGreaterThan(1)
+    expect(iceWidth(-12)).toBeGreaterThan(iceWidth(-1))
+    expect(iceWidth(Number.NaN)).toBe(0)
+    expect(new SceneWeatherState({ ...frost, typicalTemperature: -5 }).ice).toBe(0)
+    expect(new SceneWeatherState({ ...frost, temperature: -5 }).ice).toBe(iceWidth(-5))
+  })
+
+  it('thaws gradually after a milder report, at once under reduced motion', () => {
+    const state = new SceneWeatherState({ ...frost, temperature: -8 })
+    const before = state.ice
+    state.set({ ...frost, temperature: 10 }, 0)
+    state.advance(1, 1)
+    expect(state.ice).toBeLessThan(before)
+    expect(state.ice).toBeGreaterThan(before * 0.9)
+    state.set({ ...frost, temperature: 10 }, 2, 0)
+    expect(state.ice).toBe(0)
   })
 })

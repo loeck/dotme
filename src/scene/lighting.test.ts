@@ -4,7 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { required } from '../invariant'
 import { createCloudBodies } from './cloud-density'
 import { cloudShadowFrame } from './cloud-shadows'
-import { fadeNightLight, mistFactor, MOON_SWEEP, moonPath, sampleLighting } from './lighting'
+import {
+  fadeNightLight,
+  lakeMist,
+  mistFactor,
+  MOON_SWEEP,
+  moonPath,
+  sampleLighting,
+} from './lighting'
 import {
   INTRO_ARC_SHARE,
   INTRO_DURATION,
@@ -288,5 +295,23 @@ describe('solar lighting and light-space projection', () => {
     expect(required(overcast.uCloudRadii.value[0]).x).toBeGreaterThan(
       required(partly.uCloudRadii.value[0]).x,
     )
+  })
+})
+
+describe('daybreak mist on the lake', () => {
+  const calm = { sunHeight: 0.02, morning: true, wind: 1, rain: 0, snow: 0, fog: 0 }
+
+  it('gathers before sunrise and burns off as the sun climbs', () => {
+    expect(lakeMist(calm)).toBe(1)
+    expect(lakeMist({ ...calm, sunHeight: -0.3 })).toBe(0)
+    expect(lakeMist({ ...calm, sunHeight: 0.25 })).toBeLessThan(1)
+    expect(lakeMist({ ...calm, sunHeight: 0.5 })).toBe(0)
+  })
+
+  it('stays away in the evening, in wind, rain, snow and thick fog', () => {
+    expect(lakeMist({ ...calm, morning: false })).toBe(0)
+    expect(lakeMist({ ...calm, wind: 12 })).toBeCloseTo(0.2)
+    for (const key of ['rain', 'snow', 'fog'] as const)
+      expect(lakeMist({ ...calm, [key]: 1 })).toBe(0)
   })
 })

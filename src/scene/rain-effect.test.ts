@@ -1,4 +1,12 @@
-import { AmbientLight, DirectionalLight, FogExp2, Mesh, PerspectiveCamera } from 'three/webgpu'
+import {
+  AmbientLight,
+  BufferAttribute,
+  DirectionalLight,
+  DynamicDrawUsage,
+  FogExp2,
+  Mesh,
+  PerspectiveCamera,
+} from 'three/webgpu'
 import { InstancedBufferGeometry } from 'three/webgpu'
 import { expect, it } from 'vitest'
 
@@ -108,4 +116,26 @@ it('keeps the lake and collision clocks aligned when a frame contains a fraction
     expect(contact.born).toBeCloseTo(required(contacts[0]).born, 10)
     expect(contact.y).toBeCloseTo(required(contacts[0]).y, 10)
   }
+})
+
+it('uploads only the particles in flight, once a frame', () => {
+  const { rain, camera } = fixture(0.003)
+  const attributes = rain.group.children.flatMap((mesh) =>
+    mesh instanceof Mesh && mesh.geometry instanceof InstancedBufferGeometry
+      ? [Object.values(mesh.geometry.attributes)]
+      : [],
+  )
+  const versions = () =>
+    attributes.map((list) =>
+      list.map((attribute) => (attribute instanceof BufferAttribute ? attribute.version : 0)),
+    )
+  // Three uploads a dynamic attribute whole in every pass that draws it, changed or not.
+  for (const attribute of attributes.flat())
+    expect(attribute instanceof BufferAttribute && attribute.usage).not.toBe(DynamicDrawUsage)
+  const before = versions()
+  rain.update(0, camera, 1)
+  const after = versions()
+  expect(after[0]).not.toEqual(before[0])
+  // No snow falls: the flakes' 16 000 slots stay on the CPU.
+  expect(after[3]).toEqual(before[3])
 })

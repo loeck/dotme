@@ -2,11 +2,12 @@ import { Color, Vector2 } from 'three/webgpu'
 import type { FogExp2 } from 'three/webgpu'
 
 import type { LandscapeState } from './landscape-state'
+import { lakeMist } from './lighting'
 import type { LightingState } from './lighting'
 import type { RainEffect } from './rain-effect'
 import type { createSkyMaterial } from './sky-material'
 import { updateSkyWeather } from './sky-material'
-import { snowCover } from './snow-cover'
+import { shoreIce, snowCover } from './snow-cover'
 import type { VolumetricClouds } from './volumetric-clouds'
 import type { VolumetricLight } from './volumetric-light'
 import type { SceneWeatherState } from './weather-state'
@@ -44,6 +45,7 @@ export class WeatherView {
     const state = this.world.weather
     if (state.advance(now / 1000, dt, this.world.state.reducedMotion)) this.applyLevels()
     snowCover.value = state.snowCover
+    shoreIce.value = state.ice
   }
 
   applyLevels() {
@@ -66,13 +68,13 @@ export class WeatherView {
     if (wasRaining !== rain.raining) this.world.onRainingChange()
   }
 
-  /** Ground fog in the air, the sky, the materials' fog (the mirror and rain) and the rainbow. */
-  applyFog(light: LightingState) {
+  /** Ground fog and daybreak mist in the air, the sky, the materials' fog (the mirror and rain) and the rainbow. */
+  applyFog(light: LightingState, morning: boolean) {
     const { state, weather } = this.world
     const levels = weather.levels
     const fog = levels.fog
+    const { displacement: wind, speed } = this.world.wind.sample(state.elapsed)
     if (!state.reducedMotion) {
-      const wind = this.world.wind.sample(state.elapsed).displacement
       // The banks creep with a fifth of the wind and slowly change shape on their own.
       this.fogDrift.set(-wind[0] * 0.2 * 0.032 + state.elapsed * 0.004, -wind[1] * 0.2 * 0.032)
     }
@@ -83,7 +85,15 @@ export class WeatherView {
       .setRGB(grey, grey, grey)
       .lerp(haze, 0.45)
       .multiplyScalar(0.62 + 0.38 * light.weatherDiffuse)
-    this.world.atmosphere.setWeather(levels.extinction, fog, this.fogColor, this.fogDrift)
+    const mist = lakeMist({
+      sunHeight: light.sunDirection.y,
+      morning,
+      wind: speed,
+      rain: levels.rain,
+      snow: levels.snow,
+      fog,
+    })
+    this.world.atmosphere.setWeather(levels.extinction, fog, mist, this.fogColor, this.fogDrift)
     this.world.fog.density += fog * fog * 0.022
     updateSkyWeather(this.world.skyMaterial, fog, weather.rainbow(light.sunDirection.y))
   }

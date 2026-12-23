@@ -1,6 +1,6 @@
 import {
   BufferAttribute,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
@@ -251,7 +251,7 @@ export class BirdFlock {
     if (w) geometry.setAttribute('aWing', w)
     if (c) geometry.setAttribute('aPaint', c)
     const instanced = () =>
-      new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage)
+      new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(StreamDrawUsage)
     this.axisX = instanced()
     this.axisY = instanced()
     this.axisZ = instanced()

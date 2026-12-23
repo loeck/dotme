@@ -95,7 +95,7 @@ import type { FaunaClimate } from './seasonal-fauna'
 import { SkyAtmosphere } from './sky-atmosphere'
 import { SkyDome } from './sky-dome'
 import { updateSkyLighting } from './sky-material'
-import { snowCover } from './snow-cover'
+import { shoreIce, snowCover } from './snow-cover'
 import type { SnowPush } from './snow-simulation'
 import { DEFAULT_SOLAR, SolarClock, introGap, parseInitialTime, wrapDay } from './solar-clock'
 import type { SolarEndpoints } from './solar-clock'
@@ -433,6 +433,7 @@ export class LandscapeEngine {
       typicalTemperature: this.life.temperature,
     })
     snowCover.value = this.weatherState.snowCover
+    shoreIce.value = this.weatherState.ice
     this.showSun = true
     this.renderer = options.renderer
     this.renderer.setClearColor(0x080c11)
@@ -1132,7 +1133,7 @@ export class LandscapeEngine {
     }
     this.fog.density = this.baseFogDensity * (1 + morningMist * 1.4) * Math.sqrt(look.haze)
     this.atmosphere.update(light, look)
-    this.weatherView.applyFog(light)
+    this.weatherView.applyFog(light, wrapDay(solarSeconds) < 43_200)
     if (!this.state.reducedMotion) this.gradeFrame++
     this.grade.update(look, this.gradeFrame)
     uniforms.uBedInverseViewProjection.value.copy(this.submerged.inverseViewProjection)

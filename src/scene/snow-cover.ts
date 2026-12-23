@@ -7,6 +7,9 @@ import type { Node } from 'three/webgpu'
  */
 export const snowCover = uniform(0)
 
+/** Width of the ice along the lake's banks, metres (`iceWidth`); 0 keeps the water open. */
+export const shoreIce = uniform(0)
+
 /** Fresh snow: bright, faintly blue in its shadows, and matte. */
 const SNOW_ALBEDO = vec3(0.8, 0.83, 0.88)
 export const SNOW_ROUGHNESS = 0.82
