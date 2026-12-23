@@ -122,11 +122,26 @@ async function requestDevice(signal: AbortSignal) {
   for (const feature of ['float32-filterable', 'timestamp-query'] as const)
     if (adapter.features.has(feature)) requiredFeatures.push(feature)
   const device = await adapter.requestDevice({ requiredFeatures }).catch(() => undefined)
+  if (device) window.addEventListener('unhandledrejection', ignoreDroppedInstance)
   if (signal.aborted) {
     device?.destroy()
     signal.throwIfAborted()
   }
   return { device, fallback: isFallbackAdapter(adapter) }
+}
+
+/**
+ * When the browser's GPU process dies during a compilation, three leaves the rejected error scope
+ * unhandled. `device.lost` already reports that failure and reveals the static profile.
+ */
+function ignoreDroppedInstance(event: PromiseRejectionEvent) {
+  const reason: unknown = event.reason
+  if (
+    reason instanceof DOMException &&
+    reason.name === 'OperationError' &&
+    reason.message === 'Instance dropped in popErrorScope'
+  )
+    event.preventDefault()
 }
 
 /** Absent from older WebGPU declarations; a missing flag means a real adapter. */
