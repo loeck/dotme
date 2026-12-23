@@ -23,7 +23,7 @@ import {
 } from 'three/tsl'
 import type { BufferAttribute, InterleavedBufferAttribute, Node, NodeBuilder } from 'three/webgpu'
 import {
-  DynamicDrawUsage,
+  StreamDrawUsage,
   DoubleSide,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -252,7 +252,7 @@ export class LakeSplashes {
     const geometry = new SphereGeometry(1, 10, 7)
     geometry.setAttribute(
       'aSplashOpacity',
-      new InstancedBufferAttribute(new Float32Array(this.capacity), 1).setUsage(DynamicDrawUsage),
+      new InstancedBufferAttribute(new Float32Array(this.capacity), 1).setUsage(StreamDrawUsage),
     )
     const material = new MeshStandardNodeMaterial({
       color: 0xd3e7e6,
@@ -265,7 +265,7 @@ export class LakeSplashes {
     material.opacityNode = attribute('aSplashOpacity', 'float')
     this.mesh = new InstancedMesh(geometry, material, this.capacity)
     this.mesh.name = 'shore-impact-splashes'
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.mesh.instanceMatrix.setUsage(StreamDrawUsage)
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
     this.mesh.visible = false
@@ -274,15 +274,15 @@ export class LakeSplashes {
     const sheetGeometry = new PlaneGeometry(1, 1, 36, 12)
     sheetGeometry.setAttribute(
       'aSheet',
-      new InstancedBufferAttribute(new Float32Array(24 * 3), 3).setUsage(DynamicDrawUsage),
+      new InstancedBufferAttribute(new Float32Array(24 * 3), 3).setUsage(StreamDrawUsage),
     )
     sheetGeometry.setAttribute(
       'aSheetShape',
-      new InstancedBufferAttribute(new Float32Array(24 * 4), 4).setUsage(DynamicDrawUsage),
+      new InstancedBufferAttribute(new Float32Array(24 * 4), 4).setUsage(StreamDrawUsage),
     )
     sheetGeometry.setAttribute(
       'aSheetTiming',
-      new InstancedBufferAttribute(new Float32Array(24 * 3), 3).setUsage(DynamicDrawUsage),
+      new InstancedBufferAttribute(new Float32Array(24 * 3), 3).setUsage(StreamDrawUsage),
     )
     const sheetMaterial = new SheetMaterial({
       color: 0xbcd5d8,
@@ -343,7 +343,7 @@ export class LakeSplashes {
     )
     this.sheets = new InstancedMesh(sheetGeometry, sheetMaterial, 24)
     this.sheets.name = 'shore-impact-sheets'
-    this.sheets.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.sheets.instanceMatrix.setUsage(StreamDrawUsage)
     this.sheets.frustumCulled = false
     this.sheets.receiveShadow = true
     this.sheets.visible = false

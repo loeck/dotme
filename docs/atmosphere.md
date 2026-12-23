@@ -101,6 +101,14 @@ lens flare. The low sky greys toward the air's light, which also keeps the lake'
 sky foggy, and the material fog that the mirror and the rain use thickens with it. Lanterns grow
 a wider, brighter halo (up to 2.6 times their glow's size), which the night bloom softens.
 
+### Daybreak mist
+
+Calm mornings lay a low sheet of mist on the lake (`lakeMist` in `lighting.ts`): it gathers before
+sunrise and has burned off by the time the sun is about 25° up. Wind above 3 m/s thins it, and
+rain, snow or thick fog remove it. It shares the fog banks' noise and drift in the same uniform
+branch of the raymarch (0.055 /m, with a wispy top between 0.35 and 2.6 m), so it adds no pass, and
+the rest of the day skips the branch.
+
 ## Rainbow
 
 After or during light rain, with the sun up but under 42°, the sky draws a rainbow

@@ -14,7 +14,7 @@ import {
 } from 'three/tsl'
 import {
   Box3,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Sphere,
@@ -58,13 +58,13 @@ export function createWaterfallParticles(fall: WaterfallSite, mobile: boolean) {
     geometry.setAttribute(name, buffer)
   geometry.setAttribute('aBodySize', new InstancedBufferAttribute(sizes, 1))
   const positions = new InstancedBufferAttribute(new Float32Array(count * 3), 3)
-  positions.setUsage(DynamicDrawUsage)
+  positions.setUsage(StreamDrawUsage)
   geometry.setAttribute('aBodyPosition', positions)
   const velocities = new InstancedBufferAttribute(new Float32Array(count * 3), 3)
-  velocities.setUsage(DynamicDrawUsage)
+  velocities.setUsage(StreamDrawUsage)
   geometry.setAttribute('aBodyVelocity', velocities)
   const foam = new InstancedBufferAttribute(new Float32Array(count), 1)
-  foam.setUsage(DynamicDrawUsage)
+  foam.setUsage(StreamDrawUsage)
   geometry.setAttribute('aBodyFoam', foam)
   geometry.instanceCount = count
   sphere.dispose()

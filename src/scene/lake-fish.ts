@@ -20,7 +20,7 @@ import {
 } from 'three/tsl'
 import {
   Color,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedMesh,
   InstancedBufferAttribute,
   DoubleSide,
@@ -301,22 +301,22 @@ export class LakeFish {
       mesh.layers.set(FISH_LAYER)
       mesh.renderOrder = 1
       mesh.receiveShadow = true
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+      mesh.instanceMatrix.setUsage(StreamDrawUsage)
       for (let instance = 0; instance < count; instance++) {
         const traits = required(this.appearances[instance * 3 + speciesIndex])
         mesh.setColorAt(instance, new Color().setScalar(traits.tone))
       }
       geometry.setAttribute(
         'aFishMotion',
-        new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage),
+        new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(StreamDrawUsage),
       )
       geometry.setAttribute(
         'aFishPhase',
-        new InstancedBufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage),
+        new InstancedBufferAttribute(new Float32Array(count), 1).setUsage(StreamDrawUsage),
       )
       geometry.setAttribute(
         'aFishVisibility',
-        new InstancedBufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage),
+        new InstancedBufferAttribute(new Float32Array(count), 1).setUsage(StreamDrawUsage),
       )
       return mesh
     })

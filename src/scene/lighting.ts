@@ -20,6 +20,35 @@ export function mistFactor(sunHeight: number, diffuse: number) {
   return (1 - smooth(0, 0.35, sunHeight)) * (1 - diffuse)
 }
 
+/**
+ * Mist lying on the lake at daybreak, 0–1: the water is warmer than the air of a calm, clear
+ * night. It gathers before sunrise, glows as the first sun crosses it and burns off by the time
+ * the sun is some 25° up. Wind and rain break it up, and thick fog already hides it.
+ */
+export function lakeMist(
+  input: Readonly<{
+    sunHeight: number
+    /** Local time is before noon. */
+    morning: boolean
+    /** Metres per second. */
+    wind: number
+    rain: number
+    snow: number
+    fog: number
+  }>,
+) {
+  if (!input.morning) return 0
+  const { sunHeight, wind, rain, snow, fog } = input
+  return (
+    smooth(-0.24, -0.06, sunHeight) *
+    (1 - smooth(0.16, 0.42, sunHeight)) *
+    (1 - 0.8 * smooth(3, 9, wind)) *
+    (1 - smooth(0, 0.2, rain)) *
+    (1 - smooth(0, 0.3, snow)) *
+    (1 - smooth(0, 0.6, fog))
+  )
+}
+
 /** Real-time adaptation stays gradual even when the solar clock is accelerated. */
 export function fadeNightLight(current: number, target: number, dt: number, frozen = false) {
   if (frozen) return target

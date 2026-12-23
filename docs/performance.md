@@ -352,8 +352,23 @@ the depth test rejects hidden cards before they are shaded. With the lake no lon
 filtered probe, the view pass went from about 13.7-14.1 to 11.4-11.7 ms by day and from about 15 to
 12.3 ms in heavy rain (interleaved runs, WebGPU, 1280x720, on a host shared with other work).
 
+A depth prepass for the foliage was considered and dropped: on a host shared with other work,
+drawing the cards with no lighting at all, the most it could ever save, took 2.4-3.1 ms off a
+12-17 ms view pass, and a prepass would add its own alpha-tested draw.
+
 Rain, the waterfall's landing drops and pointer picking that only need the lake's height use
 `sampleContactHeight`, half the trigonometry of the full contact sample.
+
+### Buffer uploads
+
+Per-frame attributes use `StreamDrawUsage`, never `DynamicDrawUsage`: three uploads a dynamic
+attribute in every pass that draws it, changed or not, and whole from the second pass on, since
+the first one clears its update ranges. Each writer sets `needsUpdate` when it changes something,
+and an empty particle batch is not flagged at all (without a range three uploads the full buffer,
+so 16 000 absent snowflakes cost 500 kB a frame in the rain). On WebGPU at 1280x720 the uploads went
+from about 1060 to 400 kB per frame in rain and from 506 to 127 kB in clear weather. In one page,
+alternating 2 s windows with and without these uploads, rain frames took 67-200 ms with them and
+33-50 ms without, on a host whose GPU was saturated by other work: `writeBuffer` waits for the GPU.
 
 ### Dynamic resolution
 

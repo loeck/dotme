@@ -21,7 +21,7 @@ import {
   DataTexture,
   DataUtils,
   HalfFloatType,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
@@ -131,7 +131,7 @@ export class WaterSimulation {
   private readonly pending: Vector4[] = []
   private readonly splatGeometry = new InstancedBufferGeometry()
   private readonly impulses = new InstancedBufferAttribute(new Float32Array(128 * 4), 4).setUsage(
-    DynamicDrawUsage,
+    StreamDrawUsage,
   )
   private readonly splatMesh: Mesh
   private disposed = false

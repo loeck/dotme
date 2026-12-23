@@ -43,6 +43,16 @@ export function advanceSnowCover(cover: number, snow: number, temperature: numbe
   return unit(cover - (warmth * step) / SNOW_COVER.melt)
 }
 
+/** Widest shelf of ice along the banks, metres. */
+const ICE_MAX = 6
+/** Seconds the ice takes to follow most of a change in temperature. */
+const ICE_SECONDS = 90
+
+/** The shelf of ice a given air temperature (°C) keeps along the banks, metres. */
+export function iceWidth(temperature: number) {
+  return Number.isFinite(temperature) ? ICE_MAX * (1 - smooth(-7, 2, temperature)) : 0
+}
+
 /** Seconds the air stays full of drops after the rain eases: the rainbow's window. */
 export const RAIN_MEMORY_SECONDS = 150
 
@@ -95,6 +105,8 @@ export class SceneWeatherState {
   temperature: number
   /** The last reported air temperature, °C; undefined until a report carries one. */
   measuredTemperature: number | undefined
+  /** Ice along the banks, metres: only a measured frost grows it, never a season's average. */
+  ice: number
 
   constructor(input: SceneWeatherOpening) {
     const levels = weatherLevels(input)
@@ -104,6 +116,7 @@ export class SceneWeatherState {
     this.storm = input.storm ?? false
     this.measuredTemperature = finite(input.temperature)
     this.temperature = this.measuredTemperature ?? finite(input.typicalTemperature) ?? 10
+    this.ice = this.restingIce()
   }
 
   get levels(): Readonly<WeatherLevels> {
@@ -122,6 +135,10 @@ export class SceneWeatherState {
     if (duration === 0) this.rest()
   }
 
+  private restingIce() {
+    return this.measuredTemperature === undefined ? 0 : iceWidth(this.measuredTemperature)
+  }
+
   /** Lands an easing refresh at once (reduced motion turned on mid-blend). */
   settle(time: number) {
     this.blend.retarget(this.blend.target, time, 0)
@@ -137,11 +154,12 @@ export class SceneWeatherState {
     // Any snowfall eventually whitens the faces completely, and any thaw clears them.
     this.snowCover = snow > 0.001 ? 1 : 0
     this.rainMemory = rain
+    this.ice = this.restingIce()
   }
 
   /**
    * Advances the blend to `time` (seconds) and the cover and memory by `dt`; a frozen scene
-   * (reduced motion) keeps its cover. True when the blended levels changed this frame.
+   * (reduced motion) keeps its cover and ice. True when the blended levels changed this frame.
    */
   advance(time: number, dt: number, frozen = false) {
     const changed = this.blend.update(time)
@@ -149,6 +167,8 @@ export class SceneWeatherState {
     if (!frozen) {
       this.snowCover = advanceSnowCover(this.snowCover, levels.snow, this.temperature, dt)
       this.rainMemory = advanceRainMemory(this.rainMemory, levels.rain, dt)
+      const step = Math.max(0, Number.isFinite(dt) ? dt : 0)
+      this.ice += (this.restingIce() - this.ice) * (1 - Math.exp(-step / ICE_SECONDS))
     }
     return changed
   }

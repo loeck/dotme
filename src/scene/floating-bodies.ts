@@ -2,7 +2,7 @@ import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { attribute, float, fract, fwidth, mix, positionGeometry, smoothstep, vec3 } from 'three/tsl'
 import {
   Color,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   InstancedMesh,
   InstancedBufferAttribute,
   MeshStandardNodeMaterial,
@@ -265,7 +265,7 @@ export class FloatingBodies {
     material.normalNode = surfaceGradientNormal(relief, float(1))
     this.mesh = new InstancedMesh(geometry, material, this.floaters.length)
     this.mesh.name = 'floating-bodies'
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.mesh.instanceMatrix.setUsage(StreamDrawUsage)
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
     // The fish capture is what the lake refracts, so submerged halves stay visible.

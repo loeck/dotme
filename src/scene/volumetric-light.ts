@@ -91,6 +91,9 @@ const FOG = {
   bankTop: [1.4, 7] as const,
   /** Noise scale of the banks, per metre. */
   scale: 0.032,
+  /** Daybreak mist on the lake (`lakeMist`), per metre, and its wandering top, metres. */
+  mist: 0.055,
+  mistTop: [0.35, 2.6] as const,
 } as const
 /** Depth-buffer samples per pixel for the screen-space crepuscular rays. */
 const RAY_SAMPLES = 20
@@ -131,6 +134,7 @@ export class VolumetricLight {
   /** The weather's air extinction (`WEATHER[preset].extinction`), blended on refresh. */
   private readonly extinction = uniform(0)
   private readonly fog = uniform(0)
+  private readonly lakeMist = uniform(0)
   private readonly fogColor = uniform(new Color())
   /** Where the banks' noise has drifted to with the wind, in noise units. */
   private readonly fogDrift = uniform(new Vector2())
@@ -198,15 +202,20 @@ export class VolumetricLight {
             // The beam aerosol hugs the ground and the water, from a couple of metres out.
             const aerosol = this.shafts.mul(exp(height.mul(-0.07))).mul(smoothstep(0.5, 3, along))
             // Ground fog: a veil thinning upward plus drifting banks lying on the lake. A
-            // uniform branch, so clear weather pays nothing for it.
+            // uniform branch, so clear air pays nothing for it.
             const fog = float(0).toVar()
-            If(this.fog.greaterThan(0.001), () => {
+            If(max(this.fog, this.lakeMist).greaterThan(0.001), () => {
               const at = world.xz.mul(FOG.scale).add(this.fogDrift)
               const bank = horizonNoise(at)
                 .mul(0.65)
                 .add(horizonNoise(at.mul(2.7).add(vec2(17.3, 5.1))).mul(0.35))
               const top = bank.mul(FOG.bankTop[1] - FOG.bankTop[0]).add(FOG.bankTop[0])
               const banks = smoothstep(top, top.mul(0.2), height).mul(smoothstep(0.32, 0.72, bank))
+              // At daybreak only a low sheet lies on the water, torn into wisps.
+              const sheetTop = bank.mul(FOG.mistTop[1] - FOG.mistTop[0]).add(FOG.mistTop[0])
+              const sheet = smoothstep(sheetTop, sheetTop.mul(0.1), height).mul(
+                smoothstep(0.25, 0.7, bank),
+              )
               fog.assign(
                 this.fog
                   .mul(this.fog)
@@ -215,6 +224,7 @@ export class VolumetricLight {
                       .mul(FOG.veil)
                       .add(banks.mul(FOG.banks)),
                   )
+                  .add(sheet.mul(this.lakeMist).mul(FOG.mist))
                   .mul(smoothstep(0.4, 5, along)),
               )
             })
@@ -390,10 +400,17 @@ export class VolumetricLight {
     this.ambient.value.copy(light.nightHaze).multiplyScalar(airDay)
     this.skyAir.value = 0.5 * airDay
   }
-  /** Air density and ground fog for the current weather: uniforms only. */
-  setWeather(extinction: number, fog: number, fogColor: Color, drift: Readonly<Vector2>) {
+  /** Air density, ground fog and daybreak mist for the current weather: uniforms only. */
+  setWeather(
+    extinction: number,
+    fog: number,
+    mist: number,
+    fogColor: Color,
+    drift: Readonly<Vector2>,
+  ) {
     this.extinction.value = extinction
     this.fog.value = Math.max(0, Math.min(1, fog))
+    this.lakeMist.value = Math.max(0, Math.min(1, mist))
     this.fogColor.value.copy(fogColor)
     this.fogDrift.value.copy(drift)
   }
