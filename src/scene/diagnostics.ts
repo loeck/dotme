@@ -1,5 +1,4 @@
-import { TimestampQuery } from 'three/webgpu'
-import type { Backend, Camera, ComputeNode, InspectorBase, RenderTarget, Scene } from 'three/webgpu'
+import type { Camera, ComputeNode, InspectorBase, RenderTarget, Scene } from 'three/webgpu'
 
 export type SceneGpuInfo = {
   programs: number
@@ -26,47 +25,39 @@ export type SceneRenderCapture = {
   gpuAvailable: boolean
 }
 
-type PassStart = { name: string; parent: string | null; at: number; renderCalls: number }
-type TimedContext = { uid: string; label: string }
+type PassStart = { sample: ScenePassSample; at: number; renderCalls: number }
+type OpenPass = { name: string; sample: ScenePassSample }
 
-type TimestampBackend = {
-  trackTimestamp: boolean
-  getTimestamp: (uid: string) => number | null
-  hasTimestampQuery: (uid: string) => boolean
+/** Three's `GPUTimer`: the time from the first to the last pass issued while it runs. */
+type GpuTimer = {
+  begin: () => void
+  end: () => Promise<{ delta: number } | null>
 }
 
 export type GpuCaptureRenderer = {
-  readonly backend: Backend | TimestampBackend
   readonly inspector: InspectorBase
   hasFeature: (name: string) => boolean
-  resolveTimestampsAsync: (type?: TimestampQuery) => Promise<number | undefined>
+  createTimer: () => GpuTimer
 }
 
-type PendingGpuSample = { sample: ScenePassSample; contexts: TimedContext[]; rounds: number }
+/** A render or compute context in progress; `pass` is null outside every open pass. */
+type OpenContext = { pass: OpenPass | null; label: string }
+type InspectorHooks = Pick<
+  InspectorBase,
+  'beginRender' | 'finishRender' | 'beginCompute' | 'finishCompute'
+>
 
 type GpuSession = {
-  renderer: GpuCaptureRenderer
-  capture: SceneRenderCapture
-  backend: TimestampBackend
-  trackTimestampBefore: boolean
-  beginRenderBefore: InspectorBase['beginRender']
-  beginComputeBefore: InspectorBase['beginCompute']
-  pending: PendingGpuSample[]
-  pendingUids: number
-  computeSeen: boolean
-  resolving: boolean
+  inspector: InspectorBase
+  hooksBefore: InspectorHooks
+  createTimer: () => GpuTimer
+  targets: SceneRenderCapture['targets']
+  contexts: OpenContext[]
+  running: GpuTimer | null
+  readings: Promise<void>[]
 }
 
 const TIMESTAMP_FEATURE = 'timestamp-query'
-// Three's pool holds 1024 contexts and discards unclaimed timestamps on overflow.
-const RESOLVE_AT_UIDS = 600
-const MAX_UNRESOLVED_ROUNDS = 2
-
-function timestampBackend(backend: Backend | TimestampBackend): TimestampBackend | null {
-  if ('trackTimestamp' in backend && 'getTimestamp' in backend && 'hasTimestampQuery' in backend)
-    return backend
-  return null
-}
 
 /** Collect only while a benchmark is recording. */
 export class SceneRenderDiagnostics {
@@ -74,7 +65,7 @@ export class SceneRenderDiagnostics {
   private capture: SceneRenderCapture | null = null
   private settled: SceneRenderCapture | null = null
   private gpu: GpuSession | null = null
-  private openPasses: { name: string; contexts: TimedContext[] }[] = []
+  private openPasses: OpenPass[] = []
   private previousFrameAt: number | null = null
 
   start(renderer?: GpuCaptureRenderer) {
@@ -113,10 +104,7 @@ export class SceneRenderDiagnostics {
     const gpu = this.gpu
     this.teardownGpu()
     if (!settled) return null
-    if (gpu && gpu.pending.length > 0) {
-      await this.resolvePools(gpu)
-      this.drainGpu(gpu, true)
-    }
+    if (gpu) await Promise.all(gpu.readings)
     return settled
   }
 
@@ -131,7 +119,6 @@ export class SceneRenderDiagnostics {
   frameEnd(start: number) {
     if (this.capture) this.capture.frameCpuMs.push(performance.now() - start)
     if (SceneRenderDiagnostics.active === this) SceneRenderDiagnostics.active = null
-    void this.maybeResolveGpu()
   }
 
   static beginActive(name: string, renderCalls: number): PassStart | null {
@@ -145,42 +132,48 @@ export class SceneRenderDiagnostics {
   begin(name: string, renderCalls: number): PassStart | null {
     if (!this.capture) return null
     const parent = this.openPasses.at(-1)?.name ?? null
-    this.openPasses.push({ name, contexts: [] })
-    return { name, parent, at: performance.now(), renderCalls }
+    const sample: ScenePassSample = { cpuMs: 0, renderCalls: 0, gpuMs: null, parent }
+    this.openPasses.push({ name, sample })
+    return { sample, at: performance.now(), renderCalls }
   }
 
   end(start: PassStart | null, renderCalls: number) {
     if (!start || !this.capture) return
-    const contexts = this.openPasses.pop()?.contexts ?? []
-    const sample: ScenePassSample = {
-      cpuMs: performance.now() - start.at,
-      renderCalls: renderCalls - start.renderCalls,
-      gpuMs: null,
-      parent: start.parent,
-    }
-    ;(this.capture.passes[start.name] ??= []).push(sample)
-    if (this.gpu && contexts.length > 0) {
-      this.gpu.pending.push({ sample, contexts, rounds: 0 })
-      this.gpu.pendingUids += contexts.length
-    }
+    const pass = this.openPasses.pop()
+    if (!pass) return
+    start.sample.cpuMs = performance.now() - start.at
+    start.sample.renderCalls = renderCalls - start.renderCalls
+    ;(this.capture.passes[pass.name] ??= []).push(start.sample)
   }
 
   private setupGpu(renderer: GpuCaptureRenderer, capture: SceneRenderCapture) {
     if (!renderer.hasFeature(TIMESTAMP_FEATURE)) return
-    const backend = timestampBackend(renderer.backend)
-    if (!backend) return
-    const inspector = renderer.inspector
+    const { inspector } = renderer
+    const before: InspectorHooks = {
+      beginRender: inspector.beginRender.bind(inspector),
+      finishRender: inspector.finishRender.bind(inspector),
+      beginCompute: inspector.beginCompute.bind(inspector),
+      finishCompute: inspector.finishCompute.bind(inspector),
+    }
     const session: GpuSession = {
-      renderer,
-      capture,
-      backend,
-      trackTimestampBefore: backend.trackTimestamp,
-      beginRenderBefore: inspector.beginRender.bind(inspector),
-      beginComputeBefore: inspector.beginCompute.bind(inspector),
-      pending: [],
-      pendingUids: 0,
-      computeSeen: false,
-      resolving: false,
+      inspector,
+      hooksBefore: before,
+      createTimer: () => renderer.createTimer(),
+      targets: capture.targets,
+      contexts: [],
+      running: null,
+      readings: [],
+    }
+    const open = (label: (pass: OpenPass) => string) => {
+      const pass = this.openPasses.at(-1) ?? null
+      this.pauseTimer(session)
+      session.contexts.push({ pass, label: pass ? label(pass) : '' })
+      this.runTimer(session)
+    }
+    const close = () => {
+      this.pauseTimer(session)
+      session.contexts.pop()
+      this.runTimer(session)
     }
     inspector.beginRender = (
       uid: string,
@@ -188,70 +181,59 @@ export class SceneRenderDiagnostics {
       camera: Camera,
       renderTarget: RenderTarget,
     ) => {
-      const open = this.openPasses.at(-1)
       // Three passes null for the canvas; it and unnamed targets count toward their pass.
       const target: RenderTarget | null = renderTarget
-      open?.contexts.push({ uid, label: target?.texture.name || open.name })
-      session.beginRenderBefore(uid, scene, camera, renderTarget)
+      open((pass) => target?.texture.name || pass.name)
+      before.beginRender(uid, scene, camera, renderTarget)
+    }
+    inspector.finishRender = (uid: string) => {
+      close()
+      before.finishRender(uid)
     }
     inspector.beginCompute = (uid: string, computeNode: ComputeNode) => {
-      const open = this.openPasses.at(-1)
-      open?.contexts.push({ uid, label: `${open.name} compute` })
-      session.computeSeen = true
-      session.beginComputeBefore(uid, computeNode)
+      open((pass) => `${pass.name} compute`)
+      before.beginCompute(uid, computeNode)
     }
-    backend.trackTimestamp = true
+    inspector.finishCompute = (uid: string) => {
+      close()
+      before.finishCompute(uid)
+    }
     this.gpu = session
     capture.gpuAvailable = true
+  }
+
+  /**
+   * A timer spans every pass issued while it runs, so only the innermost context has one: a nested
+   * render (a shadow map inside the view) stops its parent's, and the parent resumes with another.
+   */
+  private runTimer(session: GpuSession) {
+    if (!session.contexts.at(-1)?.pass) return
+    session.running = session.createTimer()
+    session.running.begin()
+  }
+
+  private pauseTimer(session: GpuSession) {
+    const timer = session.running
+    if (!timer) return
+    session.running = null
+    const context = session.contexts.at(-1)
+    if (context) session.readings.push(this.readTimer(session, timer, context))
+    else void timer.end()
+  }
+
+  private async readTimer(session: GpuSession, timer: GpuTimer, { pass, label }: OpenContext) {
+    const time = await timer.end()
+    if (!time || !pass) return
+    pass.sample.gpuMs = (pass.sample.gpuMs ?? 0) + time.delta
+    session.targets[label] = (session.targets[label] ?? 0) + time.delta
   }
 
   private teardownGpu() {
     const gpu = this.gpu
     this.gpu = null
     if (!gpu) return
-    const inspector = gpu.renderer.inspector
-    inspector.beginRender = gpu.beginRenderBefore
-    inspector.beginCompute = gpu.beginComputeBefore
-    gpu.backend.trackTimestamp = gpu.trackTimestampBefore
-  }
-
-  private async maybeResolveGpu() {
-    const gpu = this.gpu
-    if (!gpu || gpu.resolving || gpu.pendingUids < RESOLVE_AT_UIDS) return
-    gpu.resolving = true
-    try {
-      await this.resolvePools(gpu)
-      if (this.gpu === gpu) this.drainGpu(gpu)
-    } finally {
-      gpu.resolving = false
-    }
-  }
-
-  private async resolvePools(gpu: GpuSession) {
-    await gpu.renderer.resolveTimestampsAsync(TimestampQuery.RENDER)
-    // An empty pool still costs a GPU round trip.
-    if (gpu.computeSeen) await gpu.renderer.resolveTimestampsAsync(TimestampQuery.COMPUTE)
-  }
-
-  private drainGpu(gpu: GpuSession, final = false) {
-    const remaining: PendingGpuSample[] = []
-    for (const pending of gpu.pending) {
-      const missed: TimedContext[] = []
-      for (const context of pending.contexts) {
-        if (gpu.backend.hasTimestampQuery(context.uid)) {
-          const elapsed = gpu.backend.getTimestamp(context.uid) ?? 0
-          pending.sample.gpuMs = (pending.sample.gpuMs ?? 0) + elapsed
-          gpu.capture.targets[context.label] = (gpu.capture.targets[context.label] ?? 0) + elapsed
-        } else missed.push(context)
-      }
-      gpu.pendingUids -= pending.contexts.length - missed.length
-      pending.contexts = missed
-      pending.rounds += 1
-      if (missed.length === 0 || final || pending.rounds > MAX_UNRESOLVED_ROUNDS) {
-        pending.sample.gpuMs ??= 0
-      } else remaining.push(pending)
-    }
-    gpu.pending = remaining
+    this.pauseTimer(gpu)
+    Object.assign(gpu.inspector, gpu.hooksBefore)
   }
 }
 

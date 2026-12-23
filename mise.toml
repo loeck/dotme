@@ -1,7 +1,7 @@
 # Keep these equal to `engines.node` and `packageManager` in package.json and to CI.
 [tools]
-node = "26.13.0"
-pnpm = "12.5.1"
+node = "26.15.1"
+pnpm = "12.30.1"
 
 [tasks.setup]
 description = "Install dependencies and the Playwright browsers used by the test suites"

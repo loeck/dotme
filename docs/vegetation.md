@@ -247,9 +247,10 @@ forces one. The palette is applied as uniforms on the existing materials
   oaks copper to russet and shrubs toward red, each card varying a little and keeping the crown's
   light and shade; one tree in six lags, still mostly green. The sward turns olive and straw and
   the flowers go over.
-- Winter strips about nine cards in ten from deciduous crowns (a birch almost all, a beech keeps
-  a fifth of its dead leaves) and every shaded core, so crowns thin to a grey-brown haze of
-  twigs on the trunks and limbs; the sward browns and loses its flowers.
+- Winter turns deciduous crowns to dry, warm brown leaves and thins them by about a third (more
+  than half on a birch, a quarter on a beech). A card is a cluster of leaves, not a twig, so
+  stripping nine in ten, as before, left floating clumps rather than bare branches. The sward
+  browns and loses its flowers.
 
 Conifers (the atlas's spruce and pine tiles, and cores with a needle's bluer tone) keep their
 needles all year. The season also sets the falling leaves (autumn sheds steadily, see

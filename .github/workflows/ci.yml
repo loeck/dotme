@@ -22,7 +22,7 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
@@ -39,7 +39,7 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Read the Playwright version

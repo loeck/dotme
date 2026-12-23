@@ -309,8 +309,8 @@ export class SceneDetails {
 
   /** Warm the renderer's nested reflection pass after its asynchronous graph compilation. */
   warmup(render: () => void) {
-    if (this.reducedMotion) return render()
-    this.withFirefliesVisible(() => this.splashes.warmup(render))
+    if (this.reducedMotion) render()
+    else this.withFirefliesVisible(() => this.splashes.warmup(render))
   }
 
   dispose() {

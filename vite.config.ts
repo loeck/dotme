@@ -17,8 +17,11 @@ function configureNotFoundPage(server: ViteDevServer | PreviewServer) {
     // All asynchronous failures are caught and forwarded to Connect's next().
     // eslint-disable-next-line oxc/no-async-endpoint-handlers
     server.middlewares.use(async (request, response, next) => {
-      if (request.method !== 'GET' && request.method !== 'HEAD') return next()
-      if (['/index.html', '/404.html'].includes(request.url?.split('?')[0] ?? '')) return next()
+      const page = request.method === 'GET' || request.method === 'HEAD'
+      if (!page || ['/index.html', '/404.html'].includes(request.url?.split('?')[0] ?? '')) {
+        next()
+        return
+      }
       try {
         let html = await readFile(resolve(root, '404.html'), 'utf8')
         if ('transformIndexHtml' in server)

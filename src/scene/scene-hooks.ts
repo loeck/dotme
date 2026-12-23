@@ -1,3 +1,4 @@
+import { GPUTimer } from 'three/webgpu'
 import type { Object3D, WebGPURenderer } from 'three/webgpu'
 
 import type { SceneElimination, SceneGpuInfo, SceneRenderDiagnostics } from './diagnostics'
@@ -47,7 +48,12 @@ export function publishSceneHooks(
   })
   window.sceneGpuInfo = gpuInfo
   const renderCapture: Window['sceneRenderCapture'] = {
-    start: () => diagnostics.start(renderer),
+    start: () =>
+      diagnostics.start({
+        inspector: renderer.inspector,
+        hasFeature: (name) => renderer.hasFeature(name),
+        createTimer: () => new GPUTimer(renderer),
+      }),
     stop: () => diagnostics.stop(),
     resolveGpu: () => diagnostics.resolveGpu(),
   }
